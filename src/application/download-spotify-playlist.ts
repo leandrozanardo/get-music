@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { AppError } from '@/src/domain/errors';
-import { buildArtistTitleBase, sanitizeFilename } from '@/src/domain/filename';
+import { buildArtistTitleBase, formatPlaylistZipBase } from '@/src/domain/filename';
 import { parseSpotifyPlaylistUrl } from '@/src/domain/urls';
 import { createJobDir } from '@/src/infra/temp-dir';
 import {
@@ -20,7 +20,7 @@ export async function downloadSpotifyPlaylist(
   await fs.mkdir(mediaDir, { recursive: true });
 
   const { name: playlistName, tracks } = await resolveSpotifyPlaylist(url);
-  const zipBase = sanitizeFilename(playlistName) || 'spotify-playlist';
+  const zipBase = formatPlaylistZipBase(playlistName);
   const fileName = `${zipBase}.zip`;
 
   const downloadedFiles: string[] = [];

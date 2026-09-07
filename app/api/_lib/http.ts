@@ -12,11 +12,17 @@ export function fileDownloadResponse(
   const nodeStream = createReadStream(filePath);
   const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream;
 
+  // RFC 5987: filename* preserves spaces/UTF-8; ascii filename= is a safe fallback.
+  const asciiFallback = fileName
+    .replace(/[^\x20-\x7E]/g, '_')
+    .replace(/"/g, '');
+  const contentDisposition = `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+
   return new NextResponse(webStream, {
     status: 200,
     headers: {
       'Content-Type': contentType,
-      'Content-Disposition': `attachment; filename="${fileName}"`,
+      'Content-Disposition': contentDisposition,
       'Content-Length': String(size),
     },
   });

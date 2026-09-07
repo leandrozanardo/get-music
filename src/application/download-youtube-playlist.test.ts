@@ -42,7 +42,7 @@ describe('downloadYoutubePlaylist', () => {
       canonicalUrl: 'https://www.youtube.com/playlist?list=PLabc',
     });
     vi.mocked(createJobDir).mockResolvedValue('/temp/yt-playlist-job');
-    vi.mocked(probePlaylistTitle).mockResolvedValue('House Music 2025');
+    vi.mocked(probePlaylistTitle).mockResolvedValue('HOUSE MUSIC 2025 (Top 100)');
     vi.mocked(downloadPlaylistMp3s).mockResolvedValue({
       files: [
         path.join('/temp/yt-playlist-job', 'media', 'Jazzy - Giving Me.mp3'),
@@ -61,11 +61,11 @@ describe('downloadYoutubePlaylist', () => {
     );
     expect(zipDirectory).toHaveBeenCalledWith(
       mediaDir,
-      path.join('/temp/yt-playlist-job', 'House Music 2025.zip'),
+      path.join('/temp/yt-playlist-job', 'HOUSE MUSIC 2025 (Top 100).zip'),
     );
     expect(result).toEqual({
-      zipPath: path.join('/temp/yt-playlist-job', 'House Music 2025.zip'),
-      fileName: 'House Music 2025.zip',
+      zipPath: path.join('/temp/yt-playlist-job', 'HOUSE MUSIC 2025 (Top 100).zip'),
+      fileName: 'HOUSE MUSIC 2025 (Top 100).zip',
     });
   });
 });

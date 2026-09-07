@@ -13,6 +13,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs"
 import { downloadFromApi } from "@/lib/download"
+import { MetadataPanel } from "@/components/metadata-panel"
 
 type DownloadTab = {
   id: string
@@ -50,6 +51,8 @@ const DOWNLOAD_TABS: DownloadTab[] = [
   },
 ]
 
+const METADATA_TAB_ID = "metadados"
+
 export function DownloadPanel() {
   const [activeTab, setActiveTab] = useState(DOWNLOAD_TABS[0].id)
   const [urls, setUrls] = useState<Record<string, string>>({})
@@ -85,12 +88,13 @@ export function DownloadPanel() {
   return (
     <div className="w-full max-w-xl">
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full grid-cols-4">
           {DOWNLOAD_TABS.map((tab) => (
             <TabsTrigger key={tab.id} value={tab.id}>
               {tab.label}
             </TabsTrigger>
           ))}
+          <TabsTrigger value={METADATA_TAB_ID}>Metadados</TabsTrigger>
         </TabsList>
 
         {DOWNLOAD_TABS.map((tab) => (
@@ -135,6 +139,10 @@ export function DownloadPanel() {
             </form>
           </TabsContent>
         ))}
+
+        <TabsContent value={METADATA_TAB_ID}>
+          <MetadataPanel />
+        </TabsContent>
       </Tabs>
     </div>
   )

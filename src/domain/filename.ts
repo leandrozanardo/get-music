@@ -38,3 +38,11 @@ export function resolveDownloadFileBase(
 
   return buildArtistTitleBase(artist, title);
 }
+
+/**
+ * ZIP base name = exact playlist title from the source (YouTube/Spotify).
+ * Only sanitize filesystem-illegal characters; do not rewrite SEO titles.
+ */
+export function formatPlaylistZipBase(playlistTitle: string): string {
+  return sanitizeFilename(playlistTitle.trim()) || 'playlist';
+}
