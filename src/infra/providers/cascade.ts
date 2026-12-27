@@ -1,6 +1,8 @@
 import type { AudioTagFields } from '@/src/domain/audio-tags';
 import { mergeFillGaps, remainingGaps } from '@/src/domain/audio-tags';
 import type { MetadataProvider } from '@/src/infra/providers/types';
+import { itunesProvider } from '@/src/infra/providers/itunes';
+import { deezerProvider } from '@/src/infra/providers/deezer';
 import { discogsProvider } from '@/src/infra/providers/discogs';
 import { beatportProvider } from '@/src/infra/providers/beatport';
 import { traxsourceProvider } from '@/src/infra/providers/traxsource';
@@ -13,15 +15,18 @@ import { residentAdvisorProvider } from '@/src/infra/providers/resident-advisor'
 export type { MetadataProvider, MetadataLookupQuery } from '@/src/infra/providers/types';
 
 /**
- * Fixed electronic-friendly provider order (plan-locked).
+ * Ordem das fontes: primeiro os catálogos abertos, que respondem sem cadastro
+ * (iTunes, Deezer, MusicBrainz); depois as que dependem de token ou de raspar página.
  */
 export function providerCascade(): MetadataProvider[] {
   return [
+    itunesProvider,
+    deezerProvider,
+    musicbrainzProvider,
     discogsProvider,
     beatportProvider,
     traxsourceProvider,
     junoProvider,
-    musicbrainzProvider,
     bandcampProvider,
     spotifyProvider,
     residentAdvisorProvider,

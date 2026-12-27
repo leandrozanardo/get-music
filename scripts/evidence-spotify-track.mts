@@ -27,6 +27,7 @@ async function main(): Promise<void> {
   if (Math.abs((format.duration ?? 0) - 213.56) > 15) {
     throw new Error(`Duration far from Spotify: ${format.duration}`);
   }
+  console.log('[evidence] album', common.album, '| genre', common.genre, '| year', common.year, '| label', common.label);
   console.log('EVIDENCE_OK');
 }
 

@@ -1,17 +1,14 @@
 import type { AudioTagFields } from '@/src/domain/audio-tags';
-import type { MetadataLookupQuery, MetadataProvider } from '@/src/infra/providers/types';
+import type { MetadataProvider } from '@/src/infra/providers/types';
 import { providerFetch } from '@/src/infra/providers/http';
-
-function q(query: MetadataLookupQuery): string {
-  return [query.hints.artist, query.hints.title, query.filenameHint].filter(Boolean).join(' ').trim();
-}
+import { searchTerm, verified } from '@/src/infra/providers/match';
 
 /** Best-effort Beatport HTML search — soft-fails when blocked. */
 export const beatportProvider: MetadataProvider = {
   id: 'beatport',
-  order: 2,
+  order: 5,
   async lookup(query) {
-    const term = q(query);
+    const term = searchTerm(query);
     if (!term) return {};
 
     const url = `https://www.beatport.com/search?q=${encodeURIComponent(term)}`;
@@ -31,6 +28,6 @@ export const beatportProvider: MetadataProvider = {
     if (genreMatch?.[1]) out.genre = genreMatch[1];
     if (bpmMatch?.[1]) out.bpm = bpmMatch[1];
     if (keyMatch?.[1]) out.key = keyMatch[1];
-    return out;
+    return verified(query, out);
   },
 };

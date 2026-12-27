@@ -39,4 +39,24 @@ describe.skipIf(!ffmpegOk)('capa: aba Metadados', () => {
     const image = NodeID3.read(file).image as { imageBuffer: Buffer };
     expect(image.imageBuffer.equals(cover(1))).toBe(true);
   });
+  it('descarta as tags do vídeo e deixa os campos livres para o preenchimento', async () => {
+    const file = silentMp3();
+    NodeID3.update({ genre: 'Music', year: '2009', trackNumber: '63', comment: { language: 'eng', text: 'https://youtu.be/x' } }, file);
+    await writeAudioTagsFillGaps(file, {}, { artwork: cover(1) });
+    // O ffmpeg também repete os dados do vídeo numa tag ID3v1 no fim do arquivo.
+    const id3v1 = Buffer.alloc(128);
+    id3v1.write('TAG');
+    id3v1.write('2009', 93, 'latin1');
+    id3v1[126] = 63;
+    fs.appendFileSync(file, id3v1);
+    expect((await readAudioTags(file)).year).toBe('2009');
+
+    writeSourceTags(file, { title: 'T', artist: 'A', album: 'LP' });
+    const cleaned = await readAudioTags(file);
+    expect(cleaned).toMatchObject({ title: 'T', artist: 'A', album: 'LP', hasArtwork: true });
+    expect([cleaned.genre, cleaned.year, cleaned.trackNumber, cleaned.comment]).toEqual([undefined, undefined, undefined, undefined]);
+
+    const filled = await writeAudioTagsFillGaps(file, { genre: 'House', year: '1987', album: 'Outro' });
+    expect(filled).toMatchObject({ genre: 'House', year: '1987', album: 'LP' });
+  });
 });

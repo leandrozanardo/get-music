@@ -4,8 +4,6 @@ import { useState, useSyncExternalStore } from "react"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { JobProgress } from "@/components/job-progress"
 import { useJob } from "@/lib/use-job"
 
@@ -47,6 +45,35 @@ async function collectAudioFromHandle(
   }
 
   return out
+}
+
+const STATUS_LABEL: Record<EnrichFileResult["status"], string> = {
+  updated: "Atualizado",
+  unchanged: "Sem mudanças",
+  unmatched: "Não encontrado",
+  error: "Erro",
+}
+
+const FIELD_LABEL: Record<string, string> = {
+  title: "título",
+  artist: "artista",
+  album: "álbum",
+  albumArtist: "artista do álbum",
+  genre: "gênero",
+  year: "ano",
+  trackNumber: "nº da faixa",
+  bpm: "BPM",
+  key: "tom",
+  label: "gravadora",
+  comment: "comentário",
+  hasArtwork: "capa",
+}
+
+const STATUS_TONE: Record<EnrichFileResult["status"], string> = {
+  updated: "text-primary",
+  unchanged: "text-muted-foreground",
+  unmatched: "text-muted-foreground",
+  error: "text-destructive",
 }
 
 const noSubscribe = () => () => {}
@@ -135,48 +162,34 @@ export function MetadataPanel() {
   }
 
   return (
-    <div className="w-full max-w-xl space-y-4 pt-2">
-      <div className="space-y-2">
-        <Label htmlFor="metadata-root">Pasta (caminho absoluto)</Label>
-        <Input
+    <div>
+      <h2 className="text-base font-medium text-foreground">Completar as tags de uma pasta</h2>
+      <p className="mt-1.5 max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+        Preenche só o que está vazio: gênero, artista, álbum, data e capa. O que já existe não é
+        trocado.
+      </p>
+
+      <label htmlFor="metadata-root" className="sr-only">
+        Caminho da pasta
+      </label>
+      <div className="slot mt-5 flex flex-col gap-2 rounded-2xl p-2 transition-shadow focus-within:ring-2 focus-within:ring-ring sm:flex-row sm:items-center">
+        <input
           id="metadata-root"
           type="text"
           autoComplete="off"
           spellCheck={false}
-          placeholder="D:\\Musicas\\Eletronica"
+          placeholder="D:\Musicas\Eletronica"
+          aria-describedby="metadata-root-help"
           value={rootDir}
           disabled={loading}
           onChange={(event) => setRootDir(event.target.value)}
+          className="h-12 min-w-0 flex-1 bg-transparent px-3 text-base text-foreground outline-none placeholder:text-muted-foreground/60 disabled:opacity-60"
         />
-        <p className="text-sm text-muted-foreground">
-          Preenche só tags vazias (gênero, artista, álbum, data, capa…). Não sobrescreve o que já
-          existe. Atua só dentro desta pasta e subpastas.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2 sm:flex-row">
-        {supportsPicker ? (
-          <Button
-            type="button"
-            variant="secondary"
-            className="flex-1"
-            disabled={loading}
-            onClick={() => void pickDirectory()}
-          >
-            Escolher pasta
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          size="lg"
-          className="flex-1"
-          disabled={loading}
-          onClick={enrichByPath}
-        >
+        <Button type="button" size="lg" disabled={loading} onClick={enrichByPath}>
           {loading ? (
             <>
               <Loader2 className="size-4 animate-spin" />
-              Processando...
+              Processando
             </>
           ) : (
             "Preencher metadados"
@@ -184,27 +197,40 @@ export function MetadataPanel() {
         </Button>
       </div>
 
-      <JobProgress job={job} onCancel={() => void cancel()} />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+        <p id="metadata-root-help" className="text-muted-foreground">
+          Caminho completo da pasta. As subpastas entram junto.
+        </p>
+        {supportsPicker ? (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void pickDirectory()}
+            className="rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+          >
+            Escolher pasta
+          </button>
+        ) : null}
+      </div>
+
+      <JobProgress job={job} onCancel={() => void cancel()} idleHint="Aguardando uma pasta." />
 
       {lookupPreview ? (
-        <p className="text-sm text-muted-foreground">{lookupPreview}</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{lookupPreview}</p>
       ) : null}
 
       {results.length > 0 ? (
-        <ul className="max-h-64 space-y-2 overflow-y-auto text-sm">
+        <ul className="mt-4 max-h-64 divide-y divide-border overflow-y-auto border-t border-border pr-2 text-sm">
           {results.map((item) => (
-            <li key={item.relativePath} className="border-b border-border/40 pb-2">
-              <span className="font-medium text-foreground">{item.relativePath}</span>
-              <span className="text-muted-foreground"> — {item.status}</span>
-              {item.filledFields.length > 0 ? (
-                <span className="text-muted-foreground">
-                  {" "}
-                  (+{item.filledFields.join(", ")})
-                </span>
-              ) : null}
-              {item.errorMessage ? (
-                <span className="text-destructive"> {item.errorMessage}</span>
-              ) : null}
+            <li key={item.relativePath} className="flex items-baseline justify-between gap-4 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-foreground">{item.relativePath}</p>
+                {item.filledFields.length > 0 ? (
+                  <p className="text-muted-foreground">Preenchido: {item.filledFields.map((field) => FIELD_LABEL[field] ?? field).join(", ")}</p>
+                ) : null}
+                {item.errorMessage ? <p className="text-destructive">{item.errorMessage}</p> : null}
+              </div>
+              <span className={`shrink-0 ${STATUS_TONE[item.status]}`}>{STATUS_LABEL[item.status]}</span>
             </li>
           ))}
         </ul>

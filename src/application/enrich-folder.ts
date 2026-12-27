@@ -2,11 +2,11 @@ import path from 'node:path';
 import { AppError } from '@/src/domain/errors';
 import { remainingGaps } from '@/src/domain/audio-tags';
 import { listAudioFiles } from '@/src/infra/fs/server-folder-source';
-import { readAudioTags } from '@/src/infra/tags/read-tags';
-import { writeAudioTagsFillGaps } from '@/src/infra/tags/write-tags';
-import { enrichTagsWithCascade, providerCascade } from '@/src/infra/providers/cascade';
+import type { readAudioTags } from '@/src/infra/tags/read-tags';
+import type { writeAudioTagsFillGaps } from '@/src/infra/tags/write-tags';
+import { providerCascade } from '@/src/infra/providers/cascade';
 import type { MetadataProvider } from '@/src/infra/providers/types';
-import { providerFetch } from '@/src/infra/providers/http';
+import { enrichFile } from '@/src/application/enrich-file';
 import type { JobContext } from '@/src/application/job-context';
 
 export type EnrichFileResult = {
@@ -26,17 +26,6 @@ export type EnrichFolderDeps = {
   /** Progresso e cancelamento quando roda como job. */
   ctx?: JobContext;
 };
-
-async function defaultFetchArtwork(url: string): Promise<Buffer | undefined> {
-  try {
-    const res = await providerFetch(url);
-    if (!res.ok) return undefined;
-    const ab = await res.arrayBuffer();
-    return Buffer.from(ab);
-  } catch {
-    return undefined;
-  }
-}
 
 function diffFilled(
   before: Record<string, unknown>,
@@ -71,9 +60,6 @@ export async function enrichFolder(
   }
 
   const providers = deps.providers ?? providerCascade();
-  const fetchArtwork = deps.fetchArtwork ?? defaultFetchArtwork;
-  const readTags = deps.readTags ?? readAudioTags;
-  const writeTags = deps.writeTags ?? writeAudioTagsFillGaps;
   const listFiles = deps.listFiles ?? listAudioFiles;
   const results: EnrichFileResult[] = [];
 
@@ -88,21 +74,12 @@ export async function enrichFolder(
     deps.ctx?.signal?.throwIfAborted();
     deps.ctx?.report({ completed: results.length, current: file.relativePath });
     try {
-      const existing = await readTags(file.absolutePath);
-      const filenameHint = path.parse(file.relativePath).name;
-      const { merged, sourcesUsed } = await enrichTagsWithCascade(
-        existing,
-        filenameHint,
-        providers,
+      const { existing, written, sourcesUsed } = await enrichFile(
+        file.absolutePath,
+        path.parse(file.relativePath).name,
+        { providers, fetchArtwork: deps.fetchArtwork, readTags: deps.readTags, writeTags: deps.writeTags },
       );
-
-      let artwork: Buffer | undefined;
-      if (existing.hasArtwork !== true && merged.artworkUrl) {
-        artwork = await fetchArtwork(merged.artworkUrl);
-      }
-
       const beforeGaps = remainingGaps(existing);
-      const written = await writeTags(file.absolutePath, merged, { artwork });
       const filledFields = diffFilled(
         existing as unknown as Record<string, unknown>,
         written as unknown as Record<string, unknown>,

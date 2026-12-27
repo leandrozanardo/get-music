@@ -11,6 +11,7 @@ vi.mock('@/src/infra/yt-dlp', () => ({
   searchCandidates: vi.fn(),
 }));
 vi.mock('@/src/infra/tags/write-tags', () => ({ writeSourceTags: vi.fn() }));
+vi.mock('@/src/application/enrich-file', () => ({ enrichDownloadedFile: vi.fn() }));
 vi.mock('@/src/infra/zip', () => ({ zipDirectory: vi.fn() }));
 vi.mock('@/src/infra/spotify-metadata', () => ({
   buildYoutubeSearchQuery: vi.fn(() => 'query'),
@@ -22,6 +23,7 @@ import { downloadSpotifyPlaylist } from '@/src/application/download-spotify-play
 import { downloadSpotifyTrack } from '@/src/application/download-spotify-track';
 import { downloadYoutubePlaylist } from '@/src/application/download-youtube-playlist';
 import { downloadYoutubeTrack } from '@/src/application/download-youtube-track';
+import { enrichDownloadedFile } from '@/src/application/enrich-file';
 import { resolveSpotifyPlaylist, resolveSpotifyTrack } from '@/src/infra/spotify-metadata';
 import { writeSourceTags } from '@/src/infra/tags/write-tags';
 import { downloadMp3, listPlaylist, searchCandidates } from '@/src/infra/yt-dlp';
@@ -69,6 +71,7 @@ describe('YouTube', () => {
 
     expect(result.fileName).toBe('Jazzy - Giving Me.mp3');
     expect(writeSourceTags).toHaveBeenCalledWith(expect.any(String), { artist: 'Jazzy', title: 'Giving Me' });
+    expect(enrichDownloadedFile).toHaveBeenCalledWith(expect.any(String), 'Jazzy - Giving Me', expect.anything());
   });
 
   it('playlist: um item com erro não derruba o resto e homônimos não se sobrescrevem', async () => {
@@ -129,6 +132,7 @@ describe('Spotify', () => {
     expect(vi.mocked(downloadMp3).mock.calls[0][0]).toContain('good0000000');
     expect(result.fileName).toBe('Artist A - Song A.mp3');
     expect(writeSourceTags).toHaveBeenCalledWith(expect.any(String), { title: 'Song A', artist: 'Artist A' });
+    expect(enrichDownloadedFile).toHaveBeenCalledWith(expect.any(String), 'Artist A - Song A', expect.anything());
   });
 
   it('faixa: sem correspondência falha com NOT_FOUND', async () => {

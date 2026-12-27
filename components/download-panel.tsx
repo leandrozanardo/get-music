@@ -42,17 +42,20 @@ export function DownloadPanel() {
   }
 
   return (
-    <div className="w-full max-w-xl">
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-3">
-          {SOURCES.map((source) => (
-            <TabsTrigger key={source.id} value={source.id}>
-              {source.label}
-            </TabsTrigger>
-          ))}
-          <TabsTrigger value={METADATA_TAB_ID}>Metadados</TabsTrigger>
-        </TabsList>
+    <Tabs variant="underline" value={activeTab} onValueChange={setActiveTab}>
+      {/* Origens à esquerda; Metadados é outra ferramenta, por isso fica à direita. */}
+      <TabsList aria-label="Origem">
+        {SOURCES.map((source) => (
+          <TabsTrigger key={source.id} value={source.id}>
+            {source.label}
+          </TabsTrigger>
+        ))}
+        <TabsTrigger value={METADATA_TAB_ID} className="ml-auto">
+          Metadados
+        </TabsTrigger>
+      </TabsList>
 
+      <div className="faceplate mt-6 rounded-[22px] p-5 sm:p-7">
         {/* keepMounted: trocar de aba não perde o progresso em andamento. */}
         {SOURCES.map((source) => (
           <TabsContent key={source.id} value={source.id} keepMounted>
@@ -70,7 +73,7 @@ export function DownloadPanel() {
         <TabsContent value={METADATA_TAB_ID} keepMounted>
           <MetadataPanel />
         </TabsContent>
-      </Tabs>
-    </div>
+      </div>
+    </Tabs>
   )
 }

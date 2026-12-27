@@ -1,17 +1,14 @@
-import type { Metadata } from "next"
-import { DM_Sans, Syne } from "next/font/google"
+import type { CSSProperties } from "react"
+import type { Metadata, Viewport } from "next"
+import { Archivo } from "next/font/google"
 import { Toaster } from "sonner"
 import "./globals.css"
 
-const syne = Syne({
-  variable: "--font-syne",
+// Uma família só: o eixo de largura dá o corte largo dos títulos.
+const archivo = Archivo({
+  variable: "--font-archivo",
   subsets: ["latin"],
-  weight: ["700", "800"],
-})
-
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
-  subsets: ["latin"],
+  axes: ["wdth"],
 })
 
 export const metadata: Metadata = {
@@ -19,25 +16,27 @@ export const metadata: Metadata = {
   description: "Baixe faixas e playlists do YouTube e Spotify em MP3.",
 }
 
+export const viewport: Viewport = {
+  themeColor: "#131718",
+}
+
+const toastColors = {
+  "--normal-bg": "var(--popover)",
+  "--normal-text": "var(--foreground)",
+  "--normal-border": "var(--input)",
+} as CSSProperties
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="pt-BR"
-      className={`${syne.variable} ${dmSans.variable} dark h-full antialiased`}
-    >
+    <html lang="pt-BR" className={`${archivo.variable} dark h-full antialiased`}>
       <body className="min-h-full">
         {children}
         <Toaster
           theme="dark"
-          position="top-center"
-          richColors
+          position="bottom-center"
           closeButton
-          toastOptions={{
-            classNames: {
-              toast:
-                "border border-border/70 bg-card/95 text-foreground backdrop-blur-sm",
-            },
-          }}
+          style={toastColors}
+          toastOptions={{ style: { fontFamily: "inherit" } }}
         />
       </body>
     </html>

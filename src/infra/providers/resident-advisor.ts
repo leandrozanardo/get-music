@@ -1,17 +1,14 @@
 import type { AudioTagFields } from '@/src/domain/audio-tags';
-import type { MetadataLookupQuery, MetadataProvider } from '@/src/infra/providers/types';
+import type { MetadataProvider } from '@/src/infra/providers/types';
 import { providerFetch } from '@/src/infra/providers/http';
-
-function q(query: MetadataLookupQuery): string {
-  return [query.hints.artist, query.hints.title, query.filenameHint].filter(Boolean).join(' ').trim();
-}
+import { searchTerm, verified } from '@/src/infra/providers/match';
 
 /** Last-resort editorial search — soft-fails often. */
 export const residentAdvisorProvider: MetadataProvider = {
   id: 'resident-advisor',
-  order: 8,
+  order: 10,
   async lookup(query) {
-    const term = q(query);
+    const term = searchTerm(query);
     if (!term) return {};
     const url = `https://ra.co/search?term=${encodeURIComponent(term)}&type=track`;
     const res = await providerFetch(url);
@@ -20,6 +17,6 @@ export const residentAdvisorProvider: MetadataProvider = {
     const out: AudioTagFields = {};
     const title = html.match(/"name"\s*:\s*"([^"]+)"/);
     if (title?.[1]) out.title = title[1];
-    return out;
+    return verified(query, out);
   },
 };

@@ -3,10 +3,14 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+/** underline: navegação principal. segmented: chave de duas posições dentro do painel. */
+type TabsVariant = "underline" | "segmented"
+
 type TabsContextValue = {
   value: string
   onValueChange: (value: string) => void
   baseId: string
+  variant: TabsVariant
 }
 
 const TabsContext = React.createContext<TabsContextValue | null>(null)
@@ -23,12 +27,14 @@ function Tabs({
   value,
   defaultValue,
   onValueChange,
+  variant = "segmented",
   className,
   children,
 }: {
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
+  variant?: TabsVariant
   className?: string
   children: React.ReactNode
 }) {
@@ -48,26 +54,36 @@ function Tabs({
 
   return (
     <TabsContext.Provider
-      value={{ value: currentValue, onValueChange: handleValueChange, baseId }}
+      value={{ value: currentValue, onValueChange: handleValueChange, baseId, variant }}
     >
-      <div data-slot="tabs" className={cn("flex flex-col gap-4", className)}>
+      <div data-slot="tabs" className={cn("flex flex-col", className)}>
         {children}
       </div>
     </TabsContext.Provider>
   )
 }
 
+const LIST_STYLES: Record<TabsVariant, string> = {
+  underline: "flex w-full items-end gap-7 border-b border-border",
+  segmented: "slot inline-flex w-fit items-center gap-0.5 rounded-full p-1",
+}
+
 function TabsList({
   className,
   children,
+  "aria-label": ariaLabel,
 }: {
   className?: string
   children: React.ReactNode
+  "aria-label"?: string
 }) {
+  const { variant } = useTabsContext()
+
   return (
     <div
       data-slot="tabs-list"
       role="tablist"
+      aria-label={ariaLabel}
       onKeyDown={(event) => {
         const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
         const current = tabs.indexOf(document.activeElement as HTMLButtonElement)
@@ -83,14 +99,18 @@ function TabsList({
         tabs[next].focus()
         tabs[next].click()
       }}
-      className={cn(
-        "inline-flex w-full items-center justify-center gap-1 rounded-xl border border-border/60 bg-muted/30 p-1",
-        className
-      )}
+      className={cn(LIST_STYLES[variant], className)}
     >
       {children}
     </div>
   )
+}
+
+const TRIGGER_STYLES: Record<TabsVariant, string> = {
+  underline:
+    "-mb-px rounded-t-sm border-b-2 border-transparent px-0.5 pb-3 text-[15px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground",
+  segmented:
+    "min-w-24 rounded-full px-4 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:bg-secondary data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_1px_0_var(--edge-light),0_1px_2px_rgb(0_0_0/0.4)]",
 }
 
 function TabsTrigger({
@@ -102,7 +122,7 @@ function TabsTrigger({
   className?: string
   children: React.ReactNode
 }) {
-  const { value: selectedValue, onValueChange, baseId } = useTabsContext()
+  const { value: selectedValue, onValueChange, baseId, variant } = useTabsContext()
   const isActive = selectedValue === value
 
   return (
@@ -117,10 +137,8 @@ function TabsTrigger({
       data-slot="tabs-trigger"
       onClick={() => onValueChange(value)}
       className={cn(
-        "inline-flex flex-1 items-center justify-center rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:text-sm",
-        isActive
-          ? "bg-background text-foreground shadow-sm ring-1 ring-primary/30"
-          : "text-muted-foreground hover:text-foreground",
+        "whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        TRIGGER_STYLES[variant],
         className
       )}
     >

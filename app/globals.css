@@ -5,8 +5,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-dm-sans);
-  --font-heading: var(--font-syne);
+  --font-sans: var(--font-archivo);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -23,6 +22,7 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-recess: var(--recess);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -30,28 +30,39 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
+/*
+ * Paleta: aparelho de som à noite, em cinza frio.
+ * Os cinzas puxam de leve para o azul-esverdeado; o único tom com cor
+ * é a luz do medidor, que só aparece onde há ação ou sinal.
+ * Trocar a paleta é trocar só este bloco.
+ */
 :root {
-  --background: oklch(0.11 0.015 250);
-  --foreground: oklch(0.96 0.01 250);
-  --card: oklch(0.14 0.018 250);
-  --card-foreground: oklch(0.96 0.01 250);
-  --popover: oklch(0.14 0.018 250);
-  --popover-foreground: oklch(0.96 0.01 250);
-  --primary: oklch(0.78 0.14 175);
-  --primary-foreground: oklch(0.12 0.02 250);
-  --secondary: oklch(0.2 0.02 250);
-  --secondary-foreground: oklch(0.92 0.01 250);
-  --muted: oklch(0.18 0.018 250);
-  --muted-foreground: oklch(0.68 0.02 250);
-  --accent: oklch(0.22 0.03 175);
-  --accent-foreground: oklch(0.96 0.01 250);
-  --destructive: oklch(0.62 0.2 25);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.78 0.14 175 / 45%);
+  --background: #131718;
+  --background-lit: #1d2425;
+  --foreground: #e8eeee;
+  --card: #1f2627;
+  --card-top: #232b2c;
+  --card-bottom: #1b2122;
+  --card-foreground: #e8eeee;
+  --popover: #222a2b;
+  --popover-foreground: #e8eeee;
+  --recess: #0d1011;
+  --primary: #86d5cf;
+  --primary-foreground: #06201f;
+  --secondary: #2d3738;
+  --secondary-foreground: #e8eeee;
+  --muted: #242c2d;
+  --muted-foreground: #96a3a4;
+  --accent: #1f3231;
+  --accent-foreground: #e8eeee;
+  --destructive: #f0705a;
+  --border: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --input: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --ring: color-mix(in srgb, var(--primary) 55%, transparent);
   --radius: 0.75rem;
-  --club-glow: oklch(0.78 0.14 175 / 18%);
-  --club-grid: oklch(1 0 0 / 4%);
+  --lamp-glow: color-mix(in srgb, var(--primary) 45%, transparent);
+  --tick-off: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --edge-light: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 
 @layer base {
@@ -66,44 +77,108 @@
   body {
     @apply min-h-full bg-background text-foreground antialiased;
   }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 35%, transparent);
+  }
 }
 
 @layer utilities {
-  .font-heading {
-    font-family: var(--font-syne), var(--font-sans), sans-serif;
+  /* Archivo no eixo de largura: mesma família, corte largo para títulos. */
+  .font-wide {
+    font-variation-settings: "wdth" 125;
   }
 
-  .club-atmosphere {
+  .room {
     background-color: var(--background);
-    background-image:
-      radial-gradient(
-        ellipse 80% 55% at 50% -10%,
-        var(--club-glow),
-        transparent 70%
-      ),
-      radial-gradient(
-        ellipse 45% 35% at 100% 100%,
-        oklch(0.55 0.08 200 / 12%),
-        transparent 65%
-      ),
-      linear-gradient(
-        180deg,
-        oklch(0.13 0.02 250) 0%,
-        var(--background) 45%,
-        oklch(0.09 0.012 250) 100%
-      );
+    background-image: radial-gradient(
+      110% 70% at 15% 0%,
+      var(--background-lit) 0%,
+      var(--background) 62%
+    );
   }
 
-  .club-grid {
-    background-image:
-      linear-gradient(var(--club-grid) 1px, transparent 1px),
-      linear-gradient(90deg, var(--club-grid) 1px, transparent 1px);
-    background-size: 48px 48px;
-    mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent);
+  /* Frente do aparelho: leve brilho na borda de cima, sombra funda embaixo. */
+  .faceplate {
+    background-image: linear-gradient(180deg, var(--card-top) 0%, var(--card-bottom) 100%);
+    border: 1px solid var(--border);
+    box-shadow:
+      inset 0 1px 0 var(--edge-light),
+      0 2px 6px rgb(0 0 0 / 30%),
+      0 36px 70px -36px rgb(0 0 0 / 75%);
   }
 
-  .club-noise {
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
-    opacity: 0.035;
+  /* Rebaixo onde entra o link. */
+  .slot {
+    background-color: var(--recess);
+    border: 1px solid var(--border);
+    box-shadow:
+      inset 0 2px 3px rgb(0 0 0 / 55%),
+      0 1px 0 var(--edge-light);
+  }
+
+  .meter {
+    display: flex;
+    gap: 3px;
+    height: 16px;
+  }
+
+  .meter-tick {
+    flex: 1 1 0;
+    border-radius: 1.5px;
+    background-color: var(--tick-off);
+    transition:
+      background-color 300ms ease,
+      box-shadow 300ms ease;
+  }
+
+  .meter-tick[data-lit="true"] {
+    background-color: var(--primary);
+    box-shadow: 0 0 8px var(--lamp-glow);
+  }
+
+  .meter[data-tone="error"] .meter-tick[data-lit="true"] {
+    background-color: var(--destructive);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--destructive) 40%, transparent);
+  }
+
+  /* Sem total conhecido: uma luz percorre o medidor. */
+  .meter[data-sweep="true"] .meter-tick {
+    animation: meter-sweep 1.6s linear infinite;
+    animation-delay: calc(var(--i) * 40ms);
+  }
+
+  /* Com total conhecido: a próxima barrinha pisca enquanto o item baixa. */
+  .meter-tick[data-head="true"] {
+    animation: meter-head 900ms ease-in-out infinite alternate;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .meter[data-sweep="true"] .meter-tick,
+    .meter-tick[data-head="true"] {
+      animation: none;
+      background-color: color-mix(in srgb, var(--primary) 40%, transparent);
+    }
+  }
+}
+
+@keyframes meter-head {
+  from {
+    background-color: var(--tick-off);
+  }
+  to {
+    background-color: color-mix(in srgb, var(--primary) 80%, transparent);
+  }
+}
+
+@keyframes meter-sweep {
+  0% {
+    background-color: var(--primary);
+    box-shadow: 0 0 8px var(--lamp-glow);
+  }
+  35%,
+  100% {
+    background-color: var(--tick-off);
+    box-shadow: none;
   }
 }

@@ -54,6 +54,8 @@ async function writeMp3(filePath: string, gaps: AudioTagFields, artwork?: Buffer
   if (gaps.year) tags.year = gaps.year;
   if (gaps.trackNumber) tags.trackNumber = gaps.trackNumber;
   if (gaps.bpm) tags.bpm = gaps.bpm;
+  if (gaps.key) tags.initialKey = gaps.key;
+  if (gaps.label) tags.publisher = gaps.label;
   if (gaps.comment) tags.comment = gaps.comment;
   if (artwork) {
     tags.image = { imageBuffer: artwork } as unknown as string;
@@ -170,12 +172,38 @@ export async function writeAudioTagsFillGaps(
   return readAudioTags(filePath);
 }
 
+/** Remove a tag ID3v1 (últimos 128 bytes), onde o ffmpeg repete os dados do vídeo. */
+function dropId3v1(filePath: string): void {
+  const fd = fs.openSync(filePath, 'r+');
+  try {
+    const { size } = fs.fstatSync(fd);
+    const marker = Buffer.alloc(3);
+    if (size >= 128 && fs.readSync(fd, marker, 0, 3, size - 128) === 3 && marker.toString('latin1') === 'TAG') {
+      fs.ftruncateSync(fd, size - 128);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export type SourceTags = { title: string; artist: string; album?: string; year?: string };
+
 /**
- * MP3 recém-baixado: grava título e artista da fonte por cima do que veio do vídeo.
- * A capa embutida é preservada.
+ * MP3 recém-baixado: regrava as tags só com o que veio da fonte, mais a capa embutida.
+ * O resto que o yt-dlp grava é do vídeo, não da música (gênero "Music", ano do upload,
+ * link no comentário) e, se ficasse, impediria o preenchimento com os dados certos.
  */
-export function writeSourceTags(filePath: string, tags: { title: string; artist: string }): void {
-  if (NodeID3.update({ title: tags.title, artist: tags.artist }, filePath) !== true) {
+export function writeSourceTags(filePath: string, tags: SourceTags): void {
+  dropId3v1(filePath);
+  const { image } = NodeID3.read(filePath);
+  const fresh = {
+    title: tags.title,
+    artist: tags.artist,
+    ...(tags.album ? { album: tags.album } : {}),
+    ...(tags.year ? { year: tags.year } : {}),
+    ...(image ? { image } : {}),
+  };
+  if (NodeID3.write(fresh as never, filePath) !== true) {
     throw new AppError('Falha ao gravar as tags do MP3.', 'INTERNAL', 500);
   }
 }

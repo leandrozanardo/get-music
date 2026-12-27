@@ -81,14 +81,16 @@ describe('enrichTagsWithCascade', () => {
     expect(p3).not.toHaveBeenCalled();
   });
 
-  it('registers eight providers in locked order', () => {
+  it('registers the providers with the open catalogs first', () => {
     const ids = providerCascade().map((p) => p.id);
     expect(ids).toEqual([
+      'itunes',
+      'deezer',
+      'musicbrainz',
       'discogs',
       'beatport',
       'traxsource',
       'juno',
-      'musicbrainz',
       'bandcamp',
       'spotify',
       'resident-advisor',

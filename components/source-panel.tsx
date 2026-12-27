@@ -4,8 +4,6 @@ import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { JobProgress } from "@/components/job-progress"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useJob } from "@/lib/use-job"
 import { fitsLink, type LinkKind, type LinkSource } from "@/src/domain/urls"
@@ -15,25 +13,26 @@ type Form = { placeholder: string; description: string; buttonLabel: string }
 const FORMS: Record<LinkSource, Record<LinkKind, Form>> = {
   youtube: {
     track: {
-      placeholder: "https://www.youtube.com/watch?v=...",
-      description: "Cole o link de um vídeo do YouTube ou YouTube Music.",
+      placeholder: "youtube.com/watch?v=…",
+      description: "Vídeo do YouTube ou do YouTube Music. Sai um MP3 com título, artista e capa.",
       buttonLabel: "Baixar MP3",
     },
     playlist: {
-      placeholder: "https://www.youtube.com/playlist?list=...",
-      description: "Cole o link de uma playlist do YouTube.",
+      placeholder: "youtube.com/playlist?list=…",
+      description: "Playlist do YouTube. Sai um ZIP com um MP3 por vídeo.",
       buttonLabel: "Baixar playlist",
     },
   },
   spotify: {
     track: {
-      placeholder: "https://open.spotify.com/track/...",
-      description: "Cole o link de uma faixa do Spotify — baixamos a versão oficial no YouTube.",
+      placeholder: "open.spotify.com/track/…",
+      description: "Faixa do Spotify. O áudio vem da versão oficial no YouTube.",
       buttonLabel: "Baixar MP3",
     },
     playlist: {
-      placeholder: "https://open.spotify.com/playlist/...",
-      description: "Cole o link de uma playlist do Spotify.",
+      placeholder: "open.spotify.com/playlist/…",
+      description:
+        "Playlist do Spotify. Sai um ZIP; o áudio de cada faixa vem da versão oficial no YouTube.",
       buttonLabel: "Baixar playlist",
     },
   },
@@ -71,11 +70,13 @@ function DownloadForm({ source, kind, url, onUrlChange, onForeignLink }: Downloa
   }
 
   return (
-    <div className="space-y-4">
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor={inputId}>Link</Label>
-          <Input
+    <>
+      <form onSubmit={handleSubmit} noValidate>
+        <label htmlFor={inputId} className="sr-only">
+          Link
+        </label>
+        <div className="slot flex flex-col gap-2 rounded-2xl p-2 transition-shadow focus-within:ring-2 focus-within:ring-ring sm:flex-row sm:items-center">
+          <input
             id={inputId}
             type="text"
             inputMode="url"
@@ -92,26 +93,26 @@ function DownloadForm({ source, kind, url, onUrlChange, onForeignLink }: Downloa
                 event.preventDefault()
               }
             }}
+            className="h-12 min-w-0 flex-1 bg-transparent px-3 text-base text-foreground outline-none placeholder:text-muted-foreground/60 disabled:opacity-60"
           />
-          <p id={`${inputId}-help`} className="text-sm text-muted-foreground">
-            {form.description}
-          </p>
+          <Button type="submit" size="lg" disabled={running}>
+            {running ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Baixando
+              </>
+            ) : (
+              form.buttonLabel
+            )}
+          </Button>
         </div>
-
-        <Button type="submit" size="lg" className="w-full" disabled={running}>
-          {running ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              Baixando...
-            </>
-          ) : (
-            form.buttonLabel
-          )}
-        </Button>
+        <p id={`${inputId}-help`} className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          {form.description}
+        </p>
       </form>
 
-      <JobProgress job={job} onCancel={() => void cancel()} />
-    </div>
+      <JobProgress job={job} onCancel={() => void cancel()} idleHint="Aguardando um link." />
+    </>
   )
 }
 
@@ -131,17 +132,17 @@ export function SourcePanel({
   onForeignLink: (url: string) => boolean
 }) {
   return (
-    <Tabs value={kind} onValueChange={(value) => onKindChange(value as LinkKind)} className="pt-2">
-      <TabsList className="mx-auto w-auto">
+    <Tabs value={kind} onValueChange={(value) => onKindChange(value as LinkKind)}>
+      <TabsList aria-label="O que baixar">
         {KINDS.map((item) => (
-          <TabsTrigger key={item.id} value={item.id} className="min-w-28 flex-none py-1.5">
+          <TabsTrigger key={item.id} value={item.id}>
             {item.label}
           </TabsTrigger>
         ))}
       </TabsList>
 
       {KINDS.map((item) => (
-        <TabsContent key={item.id} value={item.id} keepMounted>
+        <TabsContent key={item.id} value={item.id} keepMounted className="mt-5">
           <DownloadForm
             source={source}
             kind={item.id}

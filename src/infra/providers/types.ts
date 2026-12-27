@@ -13,6 +13,10 @@ export interface MetadataProvider {
 }
 
 export const PROVIDER_HOST_ALLOWLIST = [
+  'itunes.apple.com',
+  'api.deezer.com',
+  'cdn-images.dzcdn.net',
+  'e-cdns-images.dzcdn.net',
   'api.discogs.com',
   'musicbrainz.org',
   'coverartarchive.org',

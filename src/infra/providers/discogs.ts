@@ -1,21 +1,13 @@
 import type { AudioTagFields } from '@/src/domain/audio-tags';
-import type { MetadataLookupQuery, MetadataProvider } from '@/src/infra/providers/types';
+import type { MetadataProvider } from '@/src/infra/providers/types';
 import { providerFetch } from '@/src/infra/providers/http';
-
-function searchQuery(query: MetadataLookupQuery): string {
-  const parts = [
-    query.hints.artist,
-    query.hints.title,
-    query.filenameHint,
-  ].filter(Boolean);
-  return parts.join(' ').trim();
-}
+import { searchTerm, verified } from '@/src/infra/providers/match';
 
 export const discogsProvider: MetadataProvider = {
   id: 'discogs',
-  order: 1,
+  order: 4,
   async lookup(query) {
-    const q = searchQuery(query);
+    const q = searchTerm(query);
     if (!q) return {};
 
     const token = process.env.DISCOGS_TOKEN;
@@ -58,6 +50,6 @@ export const discogsProvider: MetadataProvider = {
       genre: hit.style?.[0] ?? hit.genre?.[0],
       label: hit.label?.[0],
     };
-    return out;
+    return verified(query, out);
   },
 };

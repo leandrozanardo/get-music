@@ -3,6 +3,7 @@ import path from 'node:path';
 import { AppError } from '@/src/domain/errors';
 import { buildArtistTitleBase, resolveDownloadFileBase, uniqueFileName } from '@/src/domain/filename';
 import { rankCandidates } from '@/src/domain/youtube-match';
+import { enrichDownloadedFile } from '@/src/application/enrich-file';
 import { writeSourceTags } from '@/src/infra/tags/write-tags';
 import { buildYoutubeSearchQuery, type SpotifyTrack } from '@/src/infra/spotify-metadata';
 import { downloadMp3, searchCandidates, type MediaMeta } from '@/src/infra/yt-dlp';
@@ -25,7 +26,12 @@ function describeVideo(meta: MediaMeta) {
   const title = pick(meta.track, meta.title, meta.fulltitle) ?? 'Unknown Title';
   const artist = channel ?? 'Unknown Artist';
   const [head, ...rest] = title.split(' - ');
-  const tags = rest.length > 0 ? { artist: head, title: rest.join(' - ') } : { artist, title };
+  const album = pick(meta.album);
+  const tags = {
+    ...(rest.length > 0 ? { artist: head, title: rest.join(' - ') } : { artist, title }),
+    ...(album ? { album } : {}),
+    ...(meta.release_year ? { year: String(meta.release_year) } : {}),
+  };
 
   return { fileBase: resolveDownloadFileBase(artist, title), tags };
 }
@@ -42,6 +48,7 @@ export async function downloadYoutubeItem(url: string, target: ItemTarget): Prom
   const { filePath, meta } = await downloadMp3(url, target.workDir, { signal: target.signal });
   const { fileBase, tags } = describeVideo(meta);
   writeSourceTags(filePath, tags);
+  await enrichDownloadedFile(filePath, fileBase, { signal: target.signal });
   return moveTo(filePath, fileBase, target);
 }
 
@@ -60,8 +67,10 @@ export async function downloadSpotifyItem(track: SpotifyTrack, target: ItemTarge
       const { filePath } = await downloadMp3(`https://www.youtube.com/watch?v=${candidate.id}`, target.workDir, {
         signal: target.signal,
       });
+      const fileBase = buildArtistTitleBase(track.artists, track.title);
       writeSourceTags(filePath, { title: track.title, artist: track.artists });
-      return await moveTo(filePath, buildArtistTitleBase(track.artists, track.title), target);
+      await enrichDownloadedFile(filePath, fileBase, { signal: target.signal });
+      return await moveTo(filePath, fileBase, target);
     } catch (error) {
       // Só vale tentar o próximo quando o problema é deste vídeo.
       if (!(error instanceof AppError && ['UNAVAILABLE', 'NO_AUDIO'].includes(error.code))) throw error;

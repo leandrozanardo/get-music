@@ -1,10 +1,7 @@
 import type { AudioTagFields } from '@/src/domain/audio-tags';
-import type { MetadataLookupQuery, MetadataProvider } from '@/src/infra/providers/types';
+import type { MetadataProvider } from '@/src/infra/providers/types';
 import { providerFetch } from '@/src/infra/providers/http';
-
-function q(query: MetadataLookupQuery): string {
-  return [query.hints.artist, query.hints.title, query.filenameHint].filter(Boolean).join(' ').trim();
-}
+import { searchTerm, verified } from '@/src/infra/providers/match';
 
 async function spotifyToken(): Promise<string | null> {
   const id = process.env.SPOTIFY_CLIENT_ID;
@@ -27,9 +24,9 @@ async function spotifyToken(): Promise<string | null> {
 
 export const spotifyProvider: MetadataProvider = {
   id: 'spotify',
-  order: 7,
+  order: 9,
   async lookup(query) {
-    const term = q(query);
+    const term = searchTerm(query);
     if (!term) return {};
 
     const token = await spotifyToken();
@@ -65,6 +62,6 @@ export const spotifyProvider: MetadataProvider = {
       year: track.album?.release_date?.slice(0, 4),
       hasArtwork: Boolean(track.album?.images?.length),
     };
-    return out;
+    return verified(query, out);
   },
 };

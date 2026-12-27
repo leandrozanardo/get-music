@@ -29,6 +29,8 @@ export type MediaMeta = {
   title?: string | null;
   fulltitle?: string | null;
   album?: string | null;
+  /** Só existe quando o YouTube conhece a música (não é a data do upload). */
+  release_year?: number | null;
 };
 
 export type PlaylistEntry = { id: string; title: string };
