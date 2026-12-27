@@ -1,30 +1,36 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { formatPlaylistZipBase } from '@/src/domain/filename';
 import { parseYouTubePlaylistUrl } from '@/src/domain/urls';
-import { createJobDir } from '@/src/infra/temp-dir';
-import { downloadPlaylistMp3s, probePlaylistTitle } from '@/src/infra/yt-dlp';
-import { zipDirectory } from '@/src/infra/zip';
+import { downloadCollection } from '@/src/application/download-collection';
+import { downloadYoutubeItem } from '@/src/application/download-item';
+import { standaloneContext, type JobContext } from '@/src/application/job-context';
+import { listPlaylist, PLAYLIST_LIMIT } from '@/src/infra/yt-dlp';
 
 export async function downloadYoutubePlaylist(
   url: string,
+  ctx: JobContext = standaloneContext(),
 ): Promise<{ zipPath: string; fileName: string }> {
   const { canonicalUrl } = parseYouTubePlaylistUrl(url);
-  const jobDir = await createJobDir('yt-playlist');
-  const mediaDir = path.join(jobDir, 'media');
-  await fs.mkdir(mediaDir, { recursive: true });
+  const jobDir = await ctx.createWorkDir('yt-playlist');
+  ctx.report({ current: 'Lendo a playlist' });
+  const playlist = await listPlaylist(canonicalUrl, { signal: ctx.signal });
+  if (playlist.truncated) {
+    ctx.addWarning(`Playlist muito grande: baixando apenas os primeiros ${PLAYLIST_LIMIT} vídeos.`);
+  }
+  if (playlist.unavailable > 0) {
+    ctx.addWarning(`${playlist.unavailable} vídeo(s) privado(s) ou removido(s) ficaram de fora.`);
+  }
 
-  const playlistTitle = await probePlaylistTitle(canonicalUrl);
-  const zipBase = formatPlaylistZipBase(playlistTitle);
-  const fileName = `${zipBase}.zip`;
-
-  await downloadPlaylistMp3s(canonicalUrl, mediaDir);
-
-  const zipPath = path.join(jobDir, fileName);
-  await zipDirectory(mediaDir, zipPath);
-
-  return {
-    zipPath,
-    fileName,
-  };
+  return downloadCollection({
+    ctx,
+    jobDir,
+    name: playlist.title,
+    items: playlist.entries,
+    label: (entry) => entry.title,
+    download: (entry, workDir, outDir, usedNames) =>
+      downloadYoutubeItem(`https://www.youtube.com/watch?v=${entry.id}`, {
+        workDir,
+        outDir,
+        usedNames,
+        signal: ctx.signal,
+      }),
+  });
 }

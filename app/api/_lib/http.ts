@@ -38,18 +38,46 @@ export function errorResponse(error: unknown): NextResponse {
 
   console.error('[api] unexpected error', error);
   return NextResponse.json(
-    { error: 'Internal server error', code: 'INTERNAL' },
+    { error: 'Erro interno no servidor.', code: 'INTERNAL' },
     { status: 500 },
   );
 }
 
-export function requireUrl(body: { url?: unknown }): string | NextResponse {
-  if (typeof body.url !== 'string' || body.url.trim().length === 0) {
-    return NextResponse.json(
-      { error: 'Missing or invalid url', code: 'INVALID_URL' },
-      { status: 400 },
-    );
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+function forbidden(): AppError {
+  return new AppError('Pedido recusado: só são aceitos pedidos da própria interface local.', 'FORBIDDEN', 403);
+}
+
+/**
+ * O app grava no disco: recusa outros sites (CSRF), outros nomes de host
+ * (DNS rebinding) e corpos que não sejam JSON.
+ */
+export function assertLocalRequest(request: Request): void {
+  const host = request.headers.get('host') ?? new URL(request.url).host;
+  if (!LOCAL_HOSTS.includes(host.replace(/:\d+$/, ''))) {
+    throw forbidden();
   }
 
-  return body.url.trim();
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin' && site !== 'none') {
+    throw forbidden();
+  }
+
+  const origin = request.headers.get('origin');
+  if (origin && origin.replace(/^https?:\/\//, '') !== host) {
+    throw forbidden();
+  }
+
+  if (request.method === 'POST' && !request.headers.get('content-type')?.startsWith('application/json')) {
+    throw new AppError('Envie o corpo como application/json.', 'FORBIDDEN', 415);
+  }
+}
+
+export async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    throw new AppError('Corpo da requisição inválido.', 'INVALID_URL', 400);
+  }
+  return body as Record<string, unknown>;
 }

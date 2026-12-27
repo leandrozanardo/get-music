@@ -1,52 +1,26 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { AppError } from '@/src/domain/errors';
-import { buildArtistTitleBase, formatPlaylistZipBase } from '@/src/domain/filename';
 import { parseSpotifyPlaylistUrl } from '@/src/domain/urls';
-import { createJobDir } from '@/src/infra/temp-dir';
-import {
-  buildYoutubeSearchQuery,
-  resolveSpotifyPlaylist,
-} from '@/src/infra/spotify-metadata';
-import { downloadBestMp3FromQuery } from '@/src/infra/yt-dlp';
-import { zipDirectory } from '@/src/infra/zip';
+import { downloadCollection } from '@/src/application/download-collection';
+import { downloadSpotifyItem } from '@/src/application/download-item';
+import { standaloneContext, type JobContext } from '@/src/application/job-context';
+import { resolveSpotifyPlaylist } from '@/src/infra/spotify-metadata';
 
 export async function downloadSpotifyPlaylist(
   url: string,
+  ctx: JobContext = standaloneContext(),
 ): Promise<{ zipPath: string; fileName: string }> {
   parseSpotifyPlaylistUrl(url);
-  const jobDir = await createJobDir('spotify-playlist');
-  const mediaDir = path.join(jobDir, 'media');
-  await fs.mkdir(mediaDir, { recursive: true });
+  const jobDir = await ctx.createWorkDir('spotify-playlist');
+  ctx.report({ current: 'Lendo a playlist no Spotify' });
+  const { name, tracks, warnings } = await resolveSpotifyPlaylist(url, ctx.signal);
+  warnings.forEach((warning) => ctx.addWarning(warning));
 
-  const { name: playlistName, tracks } = await resolveSpotifyPlaylist(url);
-  const zipBase = formatPlaylistZipBase(playlistName);
-  const fileName = `${zipBase}.zip`;
-
-  const downloadedFiles: string[] = [];
-
-  for (const track of tracks) {
-    const query = buildYoutubeSearchQuery(track);
-    const fileBase = buildArtistTitleBase(track.artists, track.title);
-
-    try {
-      const { filePath } = await downloadBestMp3FromQuery(query, mediaDir, fileBase);
-      downloadedFiles.push(filePath);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.warn(`Skipping track "${track.title}" by "${track.artists}": ${message}`);
-    }
-  }
-
-  if (downloadedFiles.length === 0) {
-    throw new AppError('No tracks could be downloaded from this Spotify playlist', 'EMPTY_PLAYLIST', 404);
-  }
-
-  const zipPath = path.join(jobDir, fileName);
-  await zipDirectory(mediaDir, zipPath);
-
-  return {
-    zipPath,
-    fileName,
-  };
+  return downloadCollection({
+    ctx,
+    jobDir,
+    name,
+    items: tracks,
+    label: (track) => `${track.artists} - ${track.title}`,
+    download: (track, workDir, outDir, usedNames) =>
+      downloadSpotifyItem(track, { workDir, outDir, usedNames, signal: ctx.signal }),
+  });
 }

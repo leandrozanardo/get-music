@@ -8,14 +8,14 @@ import { AppError } from '@/src/domain/errors';
  */
 export function assertInsideRoot(rootDir: string, candidatePath: string): string {
   if (!rootDir?.trim() || !candidatePath?.trim()) {
-    throw new AppError('rootDir and candidatePath are required', 'PATH_JAIL', 400);
+    throw new AppError('Informe o caminho da pasta.', 'PATH_JAIL', 400);
   }
 
   let resolvedRoot: string;
   try {
     resolvedRoot = fs.realpathSync(path.resolve(rootDir));
   } catch {
-    throw new AppError('Root directory does not exist', 'PATH_JAIL', 400);
+    throw new AppError('Essa pasta não existe.', 'PATH_JAIL', 400);
   }
 
   const resolvedCandidate = path.resolve(resolvedRoot, candidatePath);
@@ -36,7 +36,7 @@ export function assertInsideRoot(rootDir: string, candidatePath: string): string
   const isInside = realCandidate.startsWith(rootWithSep);
 
   if (!isSame && !isInside) {
-    throw new AppError('Path escapes the allowed folder', 'PATH_JAIL', 400);
+    throw new AppError('Caminho fora da pasta permitida.', 'PATH_JAIL', 400);
   }
 
   return realCandidate;

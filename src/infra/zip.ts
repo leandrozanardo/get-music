@@ -2,30 +2,46 @@ import { ZipArchive } from 'archiver';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function zipDirectory(sourceDir: string, outZipPath: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const output = fs.createWriteStream(outZipPath);
-    const archive = new ZipArchive({ zlib: { level: 9 } });
+type ZipOptions = {
+  signal?: AbortSignal;
+  extraFiles?: Array<{ name: string; content: string }>;
+};
 
-    output.on('close', () => resolve());
+export async function zipDirectory(
+  sourceDir: string,
+  outZipPath: string,
+  { signal, extraFiles = [] }: ZipOptions = {},
+): Promise<void> {
+  // Only pack audio files so the output zip itself is never re-included.
+  const entries = await fs.promises.readdir(sourceDir, { withFileTypes: true });
+  signal?.throwIfAborted();
+
+  await new Promise<void>((resolve, reject) => {
+    const output = fs.createWriteStream(outZipPath);
+    // MP3 já é comprimido: apenas armazenar.
+    const archive = new ZipArchive({ store: true });
+    const onAbort = () => {
+      archive.abort();
+      output.destroy();
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    output.on('close', () => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    });
     output.on('error', reject);
     archive.on('error', reject);
-
     archive.pipe(output);
 
-    // Only pack audio files so the output zip itself is never re-included.
-    const entries = fs.readdirSync(sourceDir, { withFileTypes: true });
     for (const entry of entries) {
-      if (!entry.isFile()) {
-        continue;
+      if (entry.isFile() && /\.(mp3|m4a|opus)$/i.test(entry.name)) {
+        archive.file(path.join(sourceDir, entry.name), { name: entry.name });
       }
-
-      const lower = entry.name.toLowerCase();
-      if (!lower.endsWith('.mp3') && !lower.endsWith('.m4a') && !lower.endsWith('.opus')) {
-        continue;
-      }
-
-      archive.file(path.join(sourceDir, entry.name), { name: entry.name });
+    }
+    for (const file of extraFiles) {
+      archive.append(file.content, { name: file.name });
     }
 
     void archive.finalize();

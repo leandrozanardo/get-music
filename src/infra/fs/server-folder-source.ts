@@ -25,7 +25,7 @@ function toExt(name: string): AudioExt | null {
 export async function listAudioFiles(rootDir: string): Promise<AudioFileRef[]> {
   const resolvedRoot = assertInsideRoot(rootDir, rootDir);
   if (!fs.statSync(resolvedRoot).isDirectory()) {
-    throw new AppError('rootDir must be a directory', 'PATH_JAIL', 400);
+    throw new AppError('O caminho informado não é uma pasta.', 'PATH_JAIL', 400);
   }
 
   const results: AudioFileRef[] = [];

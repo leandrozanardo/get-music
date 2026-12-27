@@ -1,132 +1,26 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { AppError } from '@/src/domain/errors';
-import { buildArtistTitleBase } from '@/src/domain/filename';
+import type { Candidate } from '@/src/domain/youtube-match';
 
-type YtDlpResult = {
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-};
+export const PLAYLIST_LIMIT = 500;
 
-async function collectMp3Files(dir: string): Promise<string[]> {
-  const entries = await fs.readdir(dir, { withFileTypes: true });
-  const files: string[] = [];
+const STDERR_LIMIT = 16_000;
+const PROBE_TIMEOUT_MS = 3 * 60_000;
+const DOWNLOAD_TIMEOUT_MS = 20 * 60_000;
+const BASE_ARGS = [
+  '--ignore-config',
+  '--no-warnings',
+  '--retries', '3',
+  '--fragment-retries', '3',
+  '--socket-timeout', '30',
+];
 
-  for (const entry of entries) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await collectMp3Files(fullPath)));
-      continue;
-    }
+type RunOptions = { signal?: AbortSignal; timeoutMs?: number };
 
-    if (entry.name.toLowerCase().endsWith('.mp3')) {
-      files.push(fullPath);
-    }
-  }
-
-  return files.sort();
-}
-
-function runYtDlp(args: string[]): Promise<YtDlpResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('yt-dlp', args, {
-      windowsHide: true,
-      shell: false,
-      // Force UTF-8 so accented titles (é, ã, etc.) are not mangled on Windows.
-      env: {
-        ...process.env,
-        PYTHONUTF8: '1',
-        PYTHONIOENCODING: 'utf-8',
-      },
-    });
-
-    const stdoutChunks: Buffer[] = [];
-    const stderrChunks: Buffer[] = [];
-
-    child.stdout?.on('data', (chunk: Buffer | string) => {
-      stdoutChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8'));
-    });
-
-    child.stderr?.on('data', (chunk: Buffer | string) => {
-      stderrChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8'));
-    });
-
-    child.on('error', (error) => {
-      reject(error);
-    });
-
-    child.on('close', (code) => {
-      resolve({
-        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
-        stderr: Buffer.concat(stderrChunks).toString('utf8'),
-        exitCode: code ?? 1,
-      });
-    });
-  });
-}
-
-function mapYtDlpFailure(stderr: string, stdout: string): AppError {
-  const combined = `${stderr}\n${stdout}`.toLowerCase();
-
-  if (
-    combined.includes('no audio') ||
-    combined.includes('no video') ||
-    combined.includes('requested format is not available') ||
-    combined.includes('no formats found') ||
-    combined.includes('only images are available')
-  ) {
-    return new AppError(
-      'No audio available for this resource (YouTube did not provide an audio stream).',
-      'NO_AUDIO',
-      404,
-    );
-  }
-
-  const detail = stderr.trim() || stdout.trim();
-  return new AppError(
-    detail ? `Download failed: ${detail.slice(0, 500)}` : 'Download failed',
-    'DOWNLOAD_FAILED',
-    500,
-  );
-}
-
-async function resolveDownloadedMp3(outDir: string, fileBase: string): Promise<string> {
-  const mp3Files = await collectMp3Files(outDir);
-
-  if (mp3Files.length === 0) {
-    throw new AppError('Download completed but no MP3 file was found', 'DOWNLOAD_FAILED', 500);
-  }
-
-  const exact = path.join(outDir, `${fileBase}.mp3`);
-  if (mp3Files.includes(exact)) {
-    return exact;
-  }
-
-  const matching = mp3Files.filter((filePath) =>
-    path.basename(filePath).toLowerCase().startsWith(fileBase.toLowerCase()),
-  );
-  if (matching.length > 0) {
-    return matching[0];
-  }
-
-  return mp3Files[0];
-}
-
-function isMissingMeta(value: string): boolean {
-  const normalized = value.trim().toLowerCase();
-  return (
-    normalized.length === 0 ||
-    normalized === 'na' ||
-    normalized === 'n/a' ||
-    normalized === 'null' ||
-    normalized === 'none' ||
-    normalized === 'unknown'
-  );
-}
-
-type YtDlpJsonMeta = {
+export type MediaMeta = {
+  id?: string;
   artist?: string | null;
   creator?: string | null;
   uploader?: string | null;
@@ -134,174 +28,227 @@ type YtDlpJsonMeta = {
   track?: string | null;
   title?: string | null;
   fulltitle?: string | null;
+  album?: string | null;
 };
 
-function pickMetaField(...values: Array<string | null | undefined>): string | undefined {
-  for (const value of values) {
-    if (typeof value === 'string' && !isMissingMeta(value)) {
-      return value.trim();
-    }
-  }
-  return undefined;
+export type PlaylistEntry = { id: string; title: string };
+
+function cancelled(): AppError {
+  return new AppError('Download cancelado.', 'CANCELLED', 499);
 }
 
-export async function probeMediaArtistTitle(
-  url: string,
-): Promise<{ artist: string; title: string }> {
-  // JSON dump is UTF-8 and avoids Windows console code-page corruption on -O text.
-  const args = ['--skip-download', '--no-playlist', '-j', url];
-
-  const result = await runYtDlp(args);
-  if (result.exitCode !== 0) {
-    throw mapYtDlpFailure(result.stderr, result.stdout);
+/** Encerra o yt-dlp e os filhos (ffmpeg). */
+function killTree(child: ChildProcess): void {
+  if (child.pid === undefined) {
+    return;
   }
-
-  let meta: YtDlpJsonMeta;
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }).on('error', () =>
+      child.kill(),
+    );
+    return;
+  }
   try {
-    meta = JSON.parse(result.stdout) as YtDlpJsonMeta;
+    process.kill(-child.pid, 'SIGKILL');
   } catch {
-    throw new AppError('Failed to parse media metadata JSON from yt-dlp', 'DOWNLOAD_FAILED', 500);
-  }
-
-  const artist =
-    pickMetaField(meta.artist, meta.creator, meta.uploader, meta.channel) ?? 'Unknown Artist';
-  const title = pickMetaField(meta.track, meta.title, meta.fulltitle) ?? 'Unknown Title';
-
-  return { artist, title };
-}
-
-export async function downloadBestMp3(
-  url: string,
-  outDir: string,
-  fileBase: string,
-): Promise<{ filePath: string }> {
-  if (!fileBase.trim()) {
-    throw new AppError('fileBase is required for downloads', 'INTERNAL', 500);
-  }
-
-  const outputTemplate = path.join(outDir, `${fileBase}.%(ext)s`);
-  const args = [
-    '-f',
-    'bestaudio/best',
-    '-x',
-    '--audio-format',
-    'mp3',
-    '--audio-quality',
-    '0',
-    '--windows-filenames',
-    '--no-playlist',
-    '-o',
-    outputTemplate,
-    url,
-  ];
-
-  const result = await runYtDlp(args);
-  if (result.exitCode !== 0) {
-    throw mapYtDlpFailure(result.stderr, result.stdout);
-  }
-
-  const filePath = await resolveDownloadedMp3(outDir, fileBase);
-  return { filePath };
-}
-
-export async function downloadBestMp3FromQuery(
-  query: string,
-  outDir: string,
-  fileBase: string,
-): Promise<{ filePath: string }> {
-  return downloadBestMp3(`ytsearch1:${query}`, outDir, fileBase);
-}
-
-export async function downloadPlaylistMp3s(
-  playlistUrl: string,
-  outDir: string,
-): Promise<{ files: string[] }> {
-  // Track title only — never playlist_index. Same name overwrites (lote decision).
-  const outputTemplate = path.join(outDir, '%(title)s.%(ext)s');
-  const args = [
-    '-f',
-    'bestaudio/best',
-    '-x',
-    '--audio-format',
-    'mp3',
-    '--audio-quality',
-    '0',
-    '--windows-filenames',
-    '-o',
-    outputTemplate,
-    // Prevent any archive/config default that reintroduces numbering.
-    '--output-na-placeholder',
-    '',
-    playlistUrl,
-  ];
-
-  const result = await runYtDlp(args);
-  if (result.exitCode !== 0) {
-    throw mapYtDlpFailure(result.stderr, result.stdout);
-  }
-
-  await stripLegacyPlaylistIndexPrefixes(outDir);
-
-  const files = await collectMp3Files(outDir);
-  if (files.length === 0) {
-    throw new AppError('Playlist download completed but no MP3 files were found', 'DOWNLOAD_FAILED', 500);
-  }
-
-  return { files };
-}
-
-/** Removes leftover `001-` prefixes from older downloads / misconfigured templates. */
-async function stripLegacyPlaylistIndexPrefixes(outDir: string): Promise<void> {
-  const entries = await fs.readdir(outDir, { withFileTypes: true });
-  for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.mp3')) {
-      continue;
-    }
-
-    const match = entry.name.match(/^(\d{3})-(.+\.mp3)$/i);
-    if (!match) {
-      continue;
-    }
-
-    const targetName = match[2];
-    const fromPath = path.join(outDir, entry.name);
-    const toPath = path.join(outDir, targetName);
-    try {
-      await fs.rename(fromPath, toPath);
-    } catch {
-      // If target exists, drop the numbered duplicate (overwrite policy).
-      await fs.unlink(fromPath).catch(() => undefined);
-    }
+    child.kill('SIGKILL');
   }
 }
 
-export async function probePlaylistTitle(playlistUrl: string): Promise<string> {
-  const args = [
-    '--skip-download',
-    '--flat-playlist',
-    '--playlist-items',
-    '1',
-    '-j',
-    playlistUrl,
-  ];
+function mapYtDlpFailure(stderr: string, stdout: string): AppError {
+  const combined = `${stderr}\n${stdout}`.toLowerCase();
+  const has = (...terms: string[]) => terms.some((term) => combined.includes(term));
 
-  const result = await runYtDlp(args);
-  if (result.exitCode !== 0) {
-    throw mapYtDlpFailure(result.stderr, result.stdout);
+  if (has('http error 429', 'too many requests', 'not a bot')) {
+    return new AppError('O YouTube bloqueou temporariamente os pedidos. Espere alguns minutos.', 'RATE_LIMITED', 429);
+  }
+  if (has('ffmpeg not found', 'ffprobe not found', 'ffprobe and ffmpeg not found')) {
+    return new AppError('ffmpeg não encontrado. Instale o ffmpeg e coloque-o no PATH.', 'TOOL_MISSING', 500);
+  }
+  if (has('private video', 'video unavailable', 'has been removed', 'confirm your age', 'not available in your country', 'members-only', "channel's members", 'this video is not available')) {
+    return new AppError('Vídeo indisponível (privado, removido ou restrito).', 'UNAVAILABLE', 404);
+  }
+  if (has('playlist does not exist', 'this playlist type is unviewable')) {
+    return new AppError('Playlist não encontrada ou privada.', 'NOT_FOUND', 404);
+  }
+  if (has('no audio', 'no video', 'requested format is not available', 'no formats found', 'only images are available')) {
+    return new AppError('O YouTube não entregou áudio para esse item.', 'NO_AUDIO', 404);
   }
 
-  try {
-    const meta = JSON.parse(result.stdout) as {
-      playlist_title?: string | null;
-      playlist?: string | null;
+  const lines = (stderr.trim() || stdout.trim()).split('\n');
+  const detail = lines.findLast((line) => line.startsWith('ERROR')) ?? lines.at(-1) ?? '';
+  return new AppError(
+    detail ? `Falha no download: ${detail.slice(0, 300)}` : 'Falha no download.',
+    'DOWNLOAD_FAILED',
+    500,
+  );
+}
+
+function runYtDlp(args: string[], { signal, timeoutMs = PROBE_TIMEOUT_MS }: RunOptions = {}): Promise<string> {
+  if (signal?.aborted) {
+    return Promise.reject(cancelled());
+  }
+
+  return new Promise((resolve, reject) => {
+    const child = spawn('yt-dlp', [...BASE_ARGS, ...args], {
+      windowsHide: true,
+      shell: false,
+      detached: process.platform !== 'win32',
+      // Force UTF-8 so accented titles (é, ã, etc.) are not mangled on Windows.
+      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+    });
+
+    const stdout: Buffer[] = [];
+    let stderr = '';
+    let failure: AppError | null = null;
+
+    const stop = (reason: AppError) => {
+      failure = reason;
+      killTree(child);
     };
-    const title = pickMetaField(meta.playlist_title, meta.playlist);
-    return title ?? 'playlist';
+    const onAbort = () => stop(cancelled());
+    const timer = setTimeout(
+      () => stop(new AppError('O download demorou demais e foi interrompido.', 'TIMEOUT', 504)),
+      timeoutMs,
+    );
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    child.stdout?.on('data', (chunk: Buffer) => stdout.push(chunk));
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr = (stderr + chunk.toString('utf8')).slice(-STDERR_LIMIT);
+    });
+
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      finish();
+      reject(
+        error.code === 'ENOENT'
+          ? new AppError('yt-dlp não encontrado. Instale o yt-dlp e coloque-o no PATH.', 'TOOL_MISSING', 500)
+          : error,
+      );
+    });
+
+    child.on('close', (code) => {
+      finish();
+      const out = Buffer.concat(stdout).toString('utf8');
+      if (failure) reject(failure);
+      else if (code !== 0) reject(mapYtDlpFailure(stderr, out));
+      else resolve(out);
+    });
+  });
+}
+
+function parseJson<T>(stdout: string): T {
+  try {
+    return JSON.parse(stdout) as T;
   } catch {
-    return 'playlist';
+    throw new AppError('Resposta inválida do yt-dlp.', 'DOWNLOAD_FAILED', 500);
   }
 }
 
-export function fileBaseFromProbe(artist: string, title: string): string {
-  return buildArtistTitleBase(artist, title);
+/** Baixa um único vídeo como MP3 (melhor qualidade) em `<outDir>/<id>.mp3`. */
+export async function downloadMp3(
+  url: string,
+  outDir: string,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<{ filePath: string; meta: MediaMeta }> {
+  await fs.mkdir(outDir, { recursive: true });
+
+  const run = (withThumbnail: boolean) =>
+    runYtDlp(
+      [
+        '-f', 'bestaudio/best',
+        '-x',
+        '--audio-format', 'mp3',
+        '--audio-quality', '0',
+        '--no-playlist',
+        '--embed-metadata',
+        ...(withThumbnail ? ['--embed-thumbnail', '--convert-thumbnails', 'jpg'] : []),
+        '-j',
+        '--no-simulate',
+        '--no-progress',
+        // `%` no caminho seria lido como campo do template.
+        '-o', path.join(outDir.replace(/%/g, '%%'), '%(id)s.%(ext)s'),
+        '--',
+        url,
+      ],
+      { signal, timeoutMs: DOWNLOAD_TIMEOUT_MS },
+    );
+
+  let stdout: string;
+  try {
+    stdout = await run(true);
+  } catch (error) {
+    // Capa com problema não deve derrubar o áudio.
+    if (!(error instanceof AppError && /thumbnail/i.test(error.message))) throw error;
+    stdout = await run(false);
+  }
+
+  const meta = parseJson<MediaMeta>(stdout.trim().split('\n').at(-1) ?? '');
+  const filePath = path.join(outDir, `${meta.id}.mp3`);
+  await fs.access(filePath).catch(() => {
+    throw new AppError('O download terminou mas o MP3 não foi gerado.', 'DOWNLOAD_FAILED', 500);
+  });
+
+  return { filePath, meta };
+}
+
+type FlatEntry = {
+  id?: string;
+  title?: string | null;
+  channel?: string | null;
+  uploader?: string | null;
+  duration?: number | null;
+  channel_is_verified?: boolean | null;
+  live_status?: string | null;
+};
+
+export async function searchCandidates(
+  query: string,
+  { limit = 8, signal }: { limit?: number; signal?: AbortSignal } = {},
+): Promise<Candidate[]> {
+  const stdout = await runYtDlp(['--flat-playlist', '-J', '--', `ytsearch${limit}:${query}`], { signal });
+  const { entries = [] } = parseJson<{ entries?: FlatEntry[] }>(stdout);
+
+  return entries
+    .filter((entry): entry is FlatEntry & { id: string } => Boolean(entry.id))
+    .map((entry) => ({
+      id: entry.id,
+      title: entry.title ?? '',
+      channel: entry.channel ?? entry.uploader ?? undefined,
+      durationSec: entry.duration ?? undefined,
+      verified: entry.channel_is_verified ?? false,
+      liveStatus: entry.live_status,
+    }));
+}
+
+/** Título e itens da playlist numa única chamada. */
+export async function listPlaylist(
+  url: string,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<{ title: string; entries: PlaylistEntry[]; unavailable: number; truncated: boolean }> {
+  const stdout = await runYtDlp(
+    ['--flat-playlist', '--yes-playlist', '--playlist-end', String(PLAYLIST_LIMIT + 1), '-J', '--', url],
+    { signal },
+  );
+  const data = parseJson<{ title?: string | null; entries?: Array<FlatEntry | null> }>(stdout);
+  const all = data.entries ?? [];
+  const listed = all.slice(0, PLAYLIST_LIMIT);
+
+  const entries = listed
+    .filter((entry): entry is FlatEntry & { id: string } =>
+      Boolean(entry?.id) && !/^\[(private|deleted) video\]$/i.test(entry?.title ?? ''),
+    )
+    .map((entry) => ({ id: entry.id, title: entry.title?.trim() || entry.id }));
+
+  return {
+    title: data.title?.trim() || 'playlist',
+    entries,
+    unavailable: listed.length - entries.length,
+    truncated: all.length > PLAYLIST_LIMIT,
+  };
 }

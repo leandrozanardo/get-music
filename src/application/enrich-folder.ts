@@ -7,6 +7,7 @@ import { writeAudioTagsFillGaps } from '@/src/infra/tags/write-tags';
 import { enrichTagsWithCascade, providerCascade } from '@/src/infra/providers/cascade';
 import type { MetadataProvider } from '@/src/infra/providers/types';
 import { providerFetch } from '@/src/infra/providers/http';
+import type { JobContext } from '@/src/application/job-context';
 
 export type EnrichFileResult = {
   relativePath: string;
@@ -22,6 +23,8 @@ export type EnrichFolderDeps = {
   readTags?: typeof readAudioTags;
   writeTags?: typeof writeAudioTagsFillGaps;
   listFiles?: typeof listAudioFiles;
+  /** Progresso e cancelamento quando roda como job. */
+  ctx?: JobContext;
 };
 
 async function defaultFetchArtwork(url: string): Promise<Buffer | undefined> {
@@ -64,7 +67,7 @@ export async function enrichFolder(
   deps: EnrichFolderDeps = {},
 ): Promise<{ results: EnrichFileResult[] }> {
   if (!rootDir?.trim()) {
-    throw new AppError('rootDir is required', 'PATH_JAIL', 400);
+    throw new AppError('Informe o caminho da pasta.', 'PATH_JAIL', 400);
   }
 
   const providers = deps.providers ?? providerCascade();
@@ -76,10 +79,14 @@ export async function enrichFolder(
 
   const files = await listFiles(rootDir);
   if (files.length === 0) {
-    throw new AppError('No audio files found in folder', 'EMPTY_FOLDER', 404);
+    throw new AppError('Nenhum MP3, M4A ou FLAC nessa pasta.', 'EMPTY_FOLDER', 404);
   }
 
+  deps.ctx?.report({ total: files.length, completed: 0 });
+
   for (const file of files) {
+    deps.ctx?.signal?.throwIfAborted();
+    deps.ctx?.report({ completed: results.length, current: file.relativePath });
     try {
       const existing = await readTags(file.absolutePath);
       const filenameHint = path.parse(file.relativePath).name;
@@ -135,5 +142,6 @@ export async function enrichFolder(
     }
   }
 
+  deps.ctx?.report({ completed: results.length });
   return { results };
 }

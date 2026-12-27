@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import NodeID3 from 'node-id3';
-import { writeFlacTags } from 'flac-tagger';
 import { AppError } from '@/src/domain/errors';
 import { isEmptyField, type AudioTagFields } from '@/src/domain/audio-tags';
 import { readAudioTags } from '@/src/infra/tags/read-tags';
@@ -84,6 +83,7 @@ async function writeFlacFile(
   if (gaps.label) tagMap.label = gaps.label;
   if (gaps.comment) tagMap.comment = gaps.comment;
 
+  const { writeFlacTags } = await import('flac-tagger');
   await writeFlacTags(
     {
       tagMap,
@@ -93,10 +93,22 @@ async function writeFlacFile(
   );
 }
 
+function runFfmpeg(args: string[]): Promise<{ status: number | null; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn('ffmpeg', args, { windowsHide: true });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr = (stderr + chunk.toString('utf8')).slice(-4000);
+    });
+    child.on('error', (error) => resolve({ status: null, stderr: error.message }));
+    child.on('close', (status) => resolve({ status, stderr }));
+  });
+}
+
 /**
  * Write M4A tags via ffmpeg stream copy (no audio re-encode).
  */
-function writeM4a(filePath: string, gaps: AudioTagFields): void {
+async function writeM4a(filePath: string, gaps: AudioTagFields): Promise<void> {
   const args = ['-y', '-i', filePath, '-c', 'copy', '-map_metadata', '0'];
   if (gaps.title) args.push('-metadata', `title=${gaps.title}`);
   if (gaps.artist) args.push('-metadata', `artist=${gaps.artist}`);
@@ -110,11 +122,11 @@ function writeM4a(filePath: string, gaps: AudioTagFields): void {
   const tmp = `${filePath}.tagtmp.m4a`;
   args.push(tmp);
 
-  const result = spawnSync('ffmpeg', args, { encoding: 'utf8' });
-  if (result.status !== 0) {
+  const { status, stderr } = await runFfmpeg(args);
+  if (status !== 0) {
     if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
     throw new AppError(
-      `ffmpeg failed to write M4A tags: ${result.stderr?.slice(0, 200) ?? 'unknown'}`,
+      `Falha do ffmpeg ao gravar tags M4A: ${stderr.slice(-200)}`,
       'INTERNAL',
       500,
     );
@@ -151,9 +163,19 @@ export async function writeAudioTagsFillGaps(
   } else if (ext === '.flac') {
     await writeFlacFile(filePath, gaps, wantArt ? options.artwork : undefined);
   } else {
-    writeM4a(filePath, gaps);
+    await writeM4a(filePath, gaps);
     // Artwork for m4a deferred when ffmpeg cover attach is complex — text tags only
   }
 
   return readAudioTags(filePath);
+}
+
+/**
+ * MP3 recém-baixado: grava título e artista da fonte por cima do que veio do vídeo.
+ * A capa embutida é preservada.
+ */
+export function writeSourceTags(filePath: string, tags: { title: string; artist: string }): void {
+  if (NodeID3.update({ title: tags.title, artist: tags.artist }, filePath) !== true) {
+    throw new AppError('Falha ao gravar as tags do MP3.', 'INTERNAL', 500);
+  }
 }

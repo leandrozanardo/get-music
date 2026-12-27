@@ -3,15 +3,26 @@
  */
 
 const INVALID_FS_CHARS = /[<>:"/\\|?*\u0000-\u001f]/g;
+const RESERVED_NAMES = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+const MAX_LENGTH = 150;
+
+function trimToLength(input: string): string {
+  return Array.from(input).slice(0, MAX_LENGTH).join('').replace(/[. ]+$/g, '').trim();
+}
 
 export function sanitizeFilename(input: string): string {
-  const cleaned = input
-    .replace(INVALID_FS_CHARS, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\.+$/g, '')
-    .trim();
+  const cleaned = trimToLength(
+    input
+      .normalize('NFC')
+      .replace(INVALID_FS_CHARS, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
 
-  return cleaned.length > 0 ? cleaned : 'untitled';
+  if (!cleaned) {
+    return 'untitled';
+  }
+  return RESERVED_NAMES.test(cleaned) ? `_${cleaned}` : cleaned;
 }
 
 export function buildArtistTitleBase(
@@ -20,7 +31,7 @@ export function buildArtistTitleBase(
 ): string {
   const safeArtist = sanitizeFilename((artist ?? '').trim() || 'Unknown Artist');
   const safeTitle = sanitizeFilename((title ?? '').trim() || 'Unknown Title');
-  return `${safeArtist} - ${safeTitle}`;
+  return trimToLength(`${safeArtist} - ${safeTitle}`);
 }
 
 /**
@@ -39,10 +50,21 @@ export function resolveDownloadFileBase(
   return buildArtistTitleBase(artist, title);
 }
 
+/** Reserva um nome ainda não usado (comparação sem diferenciar maiúsculas). */
+export function uniqueFileName(base: string, used: Set<string>): string {
+  let candidate = base;
+  for (let n = 2; used.has(candidate.toLowerCase()); n += 1) {
+    candidate = `${base} (${n})`;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
 /**
  * ZIP base name = exact playlist title from the source (YouTube/Spotify).
  * Only sanitize filesystem-illegal characters; do not rewrite SEO titles.
  */
 export function formatPlaylistZipBase(playlistTitle: string): string {
-  return sanitizeFilename(playlistTitle.trim()) || 'playlist';
+  const cleaned = sanitizeFilename(playlistTitle);
+  return cleaned === 'untitled' ? 'playlist' : cleaned;
 }

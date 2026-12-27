@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { AudioTagFields } from '@/src/domain/audio-tags';
 import { enrichTagsWithCascade, providerCascade } from '@/src/infra/providers/cascade';
-import { errorResponse } from '@/app/api/_lib/http';
+import { assertLocalRequest, errorResponse, readJsonBody } from '@/app/api/_lib/http';
 
 export const runtime = 'nodejs';
 
@@ -16,10 +16,11 @@ type LookupFile = {
  */
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as { files?: LookupFile[] };
+    assertLocalRequest(request);
+    const body = (await readJsonBody(request)) as { files?: LookupFile[] };
     if (!Array.isArray(body.files) || body.files.length === 0) {
       return NextResponse.json(
-        { error: 'Missing files array', code: 'EMPTY_FOLDER' },
+        { error: 'Nenhum arquivo enviado.', code: 'EMPTY_FOLDER' },
         { status: 400 },
       );
     }

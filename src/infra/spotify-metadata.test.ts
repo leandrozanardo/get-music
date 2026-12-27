@@ -143,6 +143,49 @@ describe('spotify-metadata', () => {
     expect(result).toEqual({
       name: 'API Playlist',
       tracks: [{ title: 'API Track', artists: 'API Artist' }],
+      warnings: [],
     });
+  });
+});
+
+const PLAYLIST = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+const TRACK = 'https://open.spotify.com/intl-pt/track/4cOdK2wGLETKBW3PvgPWqT';
+const page = (body: string) => ({ ok: true, status: 200, text: async () => body });
+const nextData = (entity: unknown) =>
+  `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { state: { data: { entity } } } } })}</script>`;
+
+describe('spotify-metadata: faixa e limites', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('resolve a faixa pelo embed, com duração', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(page(nextData({ name: 'Song', artists: [{ name: 'A' }, { name: 'B' }], duration: 213560 }))));
+    const { resolveSpotifyTrack } = await import('@/src/infra/spotify-metadata');
+
+    await expect(resolveSpotifyTrack(TRACK)).resolves.toEqual({ title: 'Song', artists: 'A, B', durationMs: 213560 });
+  });
+
+  it('cai para as metatags quando o embed falha', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn()
+        .mockResolvedValueOnce({ ok: false, status: 404 })
+        .mockResolvedValueOnce(page('<meta property="og:title" content="Don&#x27;t Stop"/><meta name="music:musician_description" content="Artist"/><meta name="music:duration" content="214"/>')),
+    );
+    const { resolveSpotifyTrack } = await import('@/src/infra/spotify-metadata');
+
+    await expect(resolveSpotifyTrack(TRACK)).resolves.toEqual({ title: "Don't Stop", artists: 'Artist', durationMs: 214000 });
+  });
+
+  it('lê títulos com colchetes e avisa quando há corte em 100 faixas', async () => {
+    delete process.env.SPOTIFY_CLIENT_ID;
+    const trackList = Array.from({ length: 100 }, (_, i) => ({ title: `Song ] ${i}`, subtitle: 'A', duration: 1000 }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(page(nextData({ name: 'Grande', trackList }))));
+    const { resolveSpotifyPlaylist } = await import('@/src/infra/spotify-metadata');
+
+    const result = await resolveSpotifyPlaylist(PLAYLIST);
+
+    expect(result.name).toBe('Grande');
+    expect(result.tracks).toHaveLength(100);
+    expect(result.warnings[0]).toContain('100');
   });
 });

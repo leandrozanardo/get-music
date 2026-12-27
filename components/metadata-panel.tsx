@@ -1,11 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { JobProgress } from "@/components/job-progress"
+import { useJob } from "@/lib/use-job"
 
 type EnrichFileResult = {
   relativePath: string
@@ -47,48 +49,32 @@ async function collectAudioFromHandle(
   return out
 }
 
+const noSubscribe = () => () => {}
+
 export function MetadataPanel() {
   const [rootDir, setRootDir] = useState("")
-  const [loading, setLoading] = useState(false)
-  const [results, setResults] = useState<EnrichFileResult[]>([])
+  const [picking, setPicking] = useState(false)
+  const { job, running, start, cancel } = useJob("metadata-enrich")
+  const loading = picking || running
+  const results = (job?.data as { results?: EnrichFileResult[] } | undefined)?.results ?? []
   const [lookupPreview, setLookupPreview] = useState<string>("")
 
-  const supportsPicker =
-    typeof window !== "undefined" &&
-    typeof (window as DirectoryPickerWindow).showDirectoryPicker === "function"
+  // No servidor não há seletor: evita divergência de hidratação.
+  const supportsPicker = useSyncExternalStore(
+    noSubscribe,
+    () => typeof (window as DirectoryPickerWindow).showDirectoryPicker === "function",
+    () => false,
+  )
 
-  async function enrichByPath() {
+  function enrichByPath() {
     const trimmed = rootDir.trim()
     if (!trimmed) {
       toast.error("Informe o caminho absoluto da pasta.")
       return
     }
 
-    setLoading(true)
-    setResults([])
     setLookupPreview("")
-
-    try {
-      const response = await fetch("/api/metadata/enrich", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rootDir: trimmed }),
-      })
-      const data = (await response.json()) as {
-        results?: EnrichFileResult[]
-        error?: string
-      }
-      if (!response.ok) {
-        throw new Error(data.error ?? "Falha ao enriquecer metadados.")
-      }
-      setResults(data.results ?? [])
-      const updated = (data.results ?? []).filter((r) => r.status === "updated").length
-      toast.success(`Concluído: ${updated} arquivo(s) atualizado(s).`)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erro inesperado.")
-    } finally {
-      setLoading(false)
-    }
+    void start({ kind: "metadata-enrich", rootDir: trimmed })
   }
 
   async function pickDirectory() {
@@ -98,8 +84,7 @@ export function MetadataPanel() {
       return
     }
 
-    setLoading(true)
-    setResults([])
+    setPicking(true)
     try {
       const handle = await picker()
       // Chromium may expose path on some builds; prefer writing via server path when known
@@ -145,7 +130,7 @@ export function MetadataPanel() {
       }
       toast.error(error instanceof Error ? error.message : "Não foi possível abrir a pasta.")
     } finally {
-      setLoading(false)
+      setPicking(false)
     }
   }
 
@@ -186,7 +171,7 @@ export function MetadataPanel() {
           size="lg"
           className="flex-1"
           disabled={loading}
-          onClick={() => void enrichByPath()}
+          onClick={enrichByPath}
         >
           {loading ? (
             <>
@@ -198,6 +183,8 @@ export function MetadataPanel() {
           )}
         </Button>
       </div>
+
+      <JobProgress job={job} onCancel={() => void cancel()} />
 
       {lookupPreview ? (
         <p className="text-sm text-muted-foreground">{lookupPreview}</p>

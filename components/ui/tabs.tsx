@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 type TabsContextValue = {
   value: string
   onValueChange: (value: string) => void
+  baseId: string
 }
 
 const TabsContext = React.createContext<TabsContextValue | null>(null)
@@ -33,6 +34,7 @@ function Tabs({
 }) {
   const [internalValue, setInternalValue] = React.useState(defaultValue ?? "")
   const currentValue = value ?? internalValue
+  const baseId = React.useId()
 
   const handleValueChange = React.useCallback(
     (nextValue: string) => {
@@ -46,7 +48,7 @@ function Tabs({
 
   return (
     <TabsContext.Provider
-      value={{ value: currentValue, onValueChange: handleValueChange }}
+      value={{ value: currentValue, onValueChange: handleValueChange, baseId }}
     >
       <div data-slot="tabs" className={cn("flex flex-col gap-4", className)}>
         {children}
@@ -66,6 +68,21 @@ function TabsList({
     <div
       data-slot="tabs-list"
       role="tablist"
+      onKeyDown={(event) => {
+        const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        const current = tabs.indexOf(document.activeElement as HTMLButtonElement)
+        if (current < 0) return
+        const next = {
+          ArrowRight: (current + 1) % tabs.length,
+          ArrowLeft: (current - 1 + tabs.length) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1,
+        }[event.key]
+        if (next === undefined) return
+        event.preventDefault()
+        tabs[next].focus()
+        tabs[next].click()
+      }}
       className={cn(
         "inline-flex w-full items-center justify-center gap-1 rounded-xl border border-border/60 bg-muted/30 p-1",
         className
@@ -85,13 +102,16 @@ function TabsTrigger({
   className?: string
   children: React.ReactNode
 }) {
-  const { value: selectedValue, onValueChange } = useTabsContext()
+  const { value: selectedValue, onValueChange, baseId } = useTabsContext()
   const isActive = selectedValue === value
 
   return (
     <button
       type="button"
       role="tab"
+      id={`${baseId}-tab-${value}`}
+      aria-controls={`${baseId}-panel-${value}`}
+      tabIndex={isActive ? 0 : -1}
       aria-selected={isActive}
       data-state={isActive ? "active" : "inactive"}
       data-slot="tabs-trigger"
@@ -112,20 +132,27 @@ function TabsTrigger({
 function TabsContent({
   value,
   className,
+  keepMounted = false,
   children,
 }: {
   value: string
   className?: string
+  /** Mantém o conteúdo (e o estado) montado enquanto a aba está oculta. */
+  keepMounted?: boolean
   children: React.ReactNode
 }) {
-  const { value: selectedValue } = useTabsContext()
-  if (selectedValue !== value) {
+  const { value: selectedValue, baseId } = useTabsContext()
+  const isActive = selectedValue === value
+  if (!isActive && !keepMounted) {
     return null
   }
 
   return (
     <div
       role="tabpanel"
+      id={`${baseId}-panel-${value}`}
+      aria-labelledby={`${baseId}-tab-${value}`}
+      hidden={!isActive}
       data-slot="tabs-content"
       className={cn("outline-none", className)}
     >

@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "lint": "eslint",
     "test": "vitest",
     "test:run": "vitest run",
@@ -14,7 +14,8 @@
     "graft:refresh": "graft build && graft check",
     "evidence:youtube-track": "tsx scripts/evidence-youtube-track.mts",
     "evidence:youtube-playlist": "tsx scripts/evidence-youtube-playlist.mts",
-    "evidence:spotify-playlist": "tsx scripts/evidence-spotify-playlist.mts"
+    "evidence:spotify-playlist": "tsx scripts/evidence-spotify-playlist.mts",
+    "evidence:spotify-track": "tsx scripts/evidence-spotify-track.mts"
   },
   "dependencies": {
     "archiver": "^8.0.0",
