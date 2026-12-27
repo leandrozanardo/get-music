@@ -25,7 +25,9 @@ Abra <http://127.0.0.1:3000>. O servidor escuta só na sua máquina e recusa ped
 | Spotify | busca a versão oficial no YouTube → MP3 | ZIP |
 | Metadados | preenche só as tags vazias dos MP3/M4A/FLAC de uma pasta | |
 
-Os MP3 saem com título, artista e capa. Faixas que falharem aparecem na tela e em
+Os MP3 saem com título, artista e capa. Depois de baixar, cada faixa passa pelo mesmo preenchimento
+da aba Metadados: álbum, gênero e ano entram quando o iTunes, o Deezer ou o MusicBrainz reconhecem a
+faixa (um resultado só é aceito se título e artista conferem). Faixas que falharem aparecem na tela e em
 `_faixas-nao-baixadas.txt` dentro do ZIP. Arquivos temporários ficam em `temp/` e são apagados
 30 minutos após o término.
 
