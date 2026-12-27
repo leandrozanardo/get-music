@@ -1,11 +1,12 @@
 import path from 'node:path';
 import { parseYouTubeTrackUrl } from '@/src/domain/urls';
-import { downloadYoutubeItem } from '@/src/application/download-item';
+import { downloadYoutubeItem, type KnownTrack } from '@/src/application/download-item';
 import { standaloneContext, type JobContext } from '@/src/application/job-context';
 
 export async function downloadYoutubeTrack(
   url: string,
   ctx: JobContext = standaloneContext(),
+  known?: KnownTrack,
 ): Promise<{ filePath: string; fileName: string }> {
   const { canonicalUrl } = parseYouTubeTrackUrl(url);
   const jobDir = await ctx.createWorkDir('yt-track');
@@ -15,7 +16,7 @@ export async function downloadYoutubeTrack(
     outDir: jobDir,
     usedNames: new Set(),
     signal: ctx.signal,
-  });
+  }, known);
   ctx.report({ completed: 1 });
   return result;
 }

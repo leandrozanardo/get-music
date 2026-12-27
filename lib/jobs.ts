@@ -1,4 +1,5 @@
 /** Cliente da API de jobs. */
+import type { TrackSearchResult } from "@/src/application/search-tracks"
 
 export type JobView = {
   id: string;
@@ -15,6 +16,7 @@ export type JobView = {
 
 export type JobRequest =
   | { kind: "youtube-track" | "youtube-playlist" | "spotify-track" | "spotify-playlist"; url: string }
+  | { kind: "track-version"; url: string; artist?: string; title?: string }
   | { kind: "metadata-enrich"; rootDir: string }
 
 export class JobRequestError extends Error {
@@ -48,6 +50,15 @@ export async function startJob(request: JobRequest): Promise<string> {
     body: JSON.stringify(request),
   })
   return ((await response.json()) as { jobId: string }).jobId
+}
+
+export async function searchTracks(query: string): Promise<TrackSearchResult> {
+  const response = await call("/api/tracks/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+  })
+  return response.json() as Promise<TrackSearchResult>
 }
 
 export async function getJob(id: string): Promise<JobView> {

@@ -64,7 +64,7 @@ function Tabs({
 }
 
 const LIST_STYLES: Record<TabsVariant, string> = {
-  underline: "flex w-full items-end gap-7 border-b border-border",
+  underline: "flex w-full items-end gap-4 border-b border-border sm:gap-7",
   segmented: "slot inline-flex w-fit items-center gap-0.5 rounded-full p-1",
 }
 

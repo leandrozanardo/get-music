@@ -9,7 +9,7 @@ function fail(code, message) {
   process.exit(code);
 }
 
-for (const label of ['YouTube', 'Spotify', 'Metadados']) {
+for (const label of ['YouTube', 'Spotify', 'Tracks', 'Metadados']) {
   if (!panel.includes(label)) fail(1, `missing category ${label}`);
 }
 for (const label of ['Faixa', 'Playlist']) {

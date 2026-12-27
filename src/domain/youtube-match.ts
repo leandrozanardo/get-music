@@ -25,7 +25,7 @@ const VARIANT_TERMS = [
 
 const MIN_SCORE = 40;
 
-function normalize(value: string): string {
+export function normalize(value: string): string {
   return ` ${value
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
@@ -34,10 +34,10 @@ function normalize(value: string): string {
     .trim()} `;
 }
 
-const hasTerm = (haystack: string, term: string) => haystack.includes(` ${term} `);
+export const hasTerm = (haystack: string, term: string) => haystack.includes(` ${term} `);
 
 /** Título sem "(feat. ...)", "[...]" e sufixos como " - Remastered 2011". */
-function coreTitle(title: string): string {
+export function coreTitle(title: string): string {
   return title.replace(/[([][^)\]]*[)\]]/g, ' ').split(' - ')[0].trim() || title;
 }
 

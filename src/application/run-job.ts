@@ -43,6 +43,14 @@ export function startRequestedJob(body: Record<string, unknown>): string {
     return startJob(async (ctx) => ({ data: await enrichFolder(rootDir, { ctx }) }));
   }
 
+  if (kind === 'track-version') {
+    const url = text(body.url);
+    LINK_PARSERS.youtube.track(url);
+    const artist = text(body.artist);
+    const title = text(body.title);
+    return startJob((ctx) => downloadYoutubeTrack(url, ctx, artist && title ? { artist, title } : undefined).then(mp3));
+  }
+
   if (!Object.hasOwn(DOWNLOADS, kind)) {
     throw new AppError('Tipo de download desconhecido.', 'INVALID_URL', 400);
   }

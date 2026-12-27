@@ -4,6 +4,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { MetadataPanel } from "@/components/metadata-panel"
 import { SourcePanel } from "@/components/source-panel"
+import { TracksPanel } from "@/components/tracks-panel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { detectLink, type LinkKind, type LinkSource } from "@/src/domain/urls"
 
@@ -12,6 +13,7 @@ const SOURCES: Array<{ id: LinkSource; label: string }> = [
   { id: "spotify", label: "Spotify" },
 ]
 
+const TRACKS_TAB_ID = "tracks"
 const METADATA_TAB_ID = "metadados"
 const KIND_LABEL: Record<LinkKind, string> = { track: "Faixa", playlist: "Playlist" }
 
@@ -50,6 +52,7 @@ export function DownloadPanel() {
             {source.label}
           </TabsTrigger>
         ))}
+        <TabsTrigger value={TRACKS_TAB_ID}>Tracks</TabsTrigger>
         <TabsTrigger value={METADATA_TAB_ID} className="ml-auto">
           Metadados
         </TabsTrigger>
@@ -69,6 +72,10 @@ export function DownloadPanel() {
             />
           </TabsContent>
         ))}
+
+        <TabsContent value={TRACKS_TAB_ID} keepMounted>
+          <TracksPanel onLink={moveToMatchingTab} />
+        </TabsContent>
 
         <TabsContent value={METADATA_TAB_ID} keepMounted>
           <MetadataPanel />

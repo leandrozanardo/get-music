@@ -16,6 +16,8 @@ type ItemTarget = {
   signal?: AbortSignal;
 };
 
+export type KnownTrack = { artist: string; title: string };
+
 export type DownloadedItem = { filePath: string; fileName: string };
 
 const pick = (...values: Array<string | null | undefined>) =>
@@ -44,9 +46,16 @@ async function moveTo(filePath: string, fileBase: string, target: ItemTarget): P
   return { filePath: finalPath, fileName };
 }
 
-export async function downloadYoutubeItem(url: string, target: ItemTarget): Promise<DownloadedItem> {
+/** `known`: nome já confirmado num catálogo; vale mais que o título do vídeo. */
+export async function downloadYoutubeItem(
+  url: string,
+  target: ItemTarget,
+  known?: KnownTrack,
+): Promise<DownloadedItem> {
   const { filePath, meta } = await downloadMp3(url, target.workDir, { signal: target.signal });
-  const { fileBase, tags } = describeVideo(meta);
+  const { fileBase, tags } = known
+    ? { fileBase: buildArtistTitleBase(known.artist, known.title), tags: known }
+    : describeVideo(meta);
   writeSourceTags(filePath, tags);
   await enrichDownloadedFile(filePath, fileBase, { signal: target.signal });
   return moveTo(filePath, fileBase, target);
